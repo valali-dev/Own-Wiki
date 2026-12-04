@@ -86,11 +86,12 @@ Everything below the old sections is unchanged; this section is the up-to-date p
   - link: inserts `[selected](url)` and selects "url" (empty: `[](url)` with "url" selected)
   - CM6 uses `state.changeByRange` for correct multi-range handling
 - FIXED (2026-11-22): headings in the editor were almost invisible in the dark theme; they now use `--head-text`.
-- DONE: all Node tests pass (`test/render.js`, `test/cm6-vendor.js`, `test/app-lint.js`); `test/smoke.js` has exactly
-  2 failures on Windows only (see below).
+- DONE: all Node tests pass (`test/render.js`, `test/assets.js`, `test/cm6-vendor.js`, `test/app-lint.js`);
+  `test/smoke.js` has exactly 2 failures on Windows only (see below).
 
 ### Test/verification status right now
 - `node test/render.js` (Markdown renderer, XSS, wiki links; it runs the real `resolveWikiLink` with a test index): **all passed**.
+- `node test/assets.js` (assets API, PDF upload/link, favicon): **15 passed, 0 failed**.
 - `node test/cm6-vendor.js` (CM6 vendor imports): **all passed**.
 - `node test/app-lint.js` (app.js lint for `$("#...")`): **all passed**.
 - `node test/smoke.js` (server API + security): **39 passed, 2 failed on Windows**. Both failures are in the section
@@ -124,6 +125,9 @@ files on disk. Access only on the home network and via Tailscale, so no HTTPS of
   - Shelves → Books → Chapters → Pages structure, breadcrumbs, side navigation with collapsible folders, "Details" and "Actions" panels, cards
   - Editor (CodeMirror 6, textarea as fallback) with two modes, "Markdown" and "Markdown + Preview" (the choice is remembered), save with Ctrl+S, optional autosave, unsaved-changes warning
   - Images and PDFs via paste and drag-and-drop into the editor
+  - **Assets view**: standalone view of `data/assets/` (the same folder editor uploads go to) via `GET /api/assets`;
+    images as thumbnail tiles with a “Copy Markdown link” button, PDFs as square “PDF” tiles that open the file in a new tab;
+    always-on drop zone for drag-and-drop upload; see “Assets view” below.
   - New page / new folder / rename or move / delete, full-text search
   - Links between pages with `[[Page name]]`
   - **Markdown renderer = `marked`** (GFM), served locally from `public/vendor/marked.umd.js` (works offline). `md()` in `app.js` is a thin wrapper:
@@ -348,3 +352,35 @@ The console prints `mdwiki running on port ...`; open that address in the browse
 | POST | `/api/upload?name=x.png` | Upload image (raw data in the body) |
 | GET | `/api/export` | Backup: data folder as `.tar.gz` (without `.sessions.json`) |
 | GET | `/files/assets/x.png` | Serve file (never `.md`) |
+
+## Assets view
+
+The Assets view (`showAssets()` / `renderAssets()` in `app.js`, reached via the “Assets” top-nav button) lists the files in `data/assets/` — the same folder editor uploads land in — through `GET /api/assets` (login required).
+
+- **Tiles:** images (png, jpg, gif, webp, svg) show as thumbnail tiles with name + “Copy Markdown link” button; PDFs show as a square “PDF” CSS box (no ``) whose markdown is a normal link `[name](url)` — both `/api/assets` and `/api/upload` return `[name](url)` for `.pdf` files, `![name](url)` for everything else. Clicking a PDF tile opens the file in a new tab.
+- **Drop zone:** `renderAssets` always renders an `.assets-drop` block (block, min-height about 50vh) containing the grid or the text “No assets yet. Drop images here.” The `dragover`/`drag`/`drop` events go on this whole area, not only on the grid. While the Assets view is shown, `dragover`/`drop` also run on `#view`, so a file dropped next to the zone is uploaded and never opens in the browser tab; file drags there are canceled (`preventDefault`). A dragenter/dragleave counter (`assetDragCount`) toggles the highlight only when the count transitions 0↔1, so it does not flicker when moving over child elements.
+- **Copy button:** `navigator.clipboard.writeText` is used only when `navigator.clipboard && window.isSecureContext`. The wiki runs on plain `http://<LAN-IP>:3100`, where the Clipboard API is blocked — in that case the code falls back to a hidden `<textarea>` + `document.execCommand("copy")`, then removes the textarea. Everything is wrapped in try/catch; success shows “Copied” (translated via `t()`, Empire text `assets.copied`), failure shows the existing alert (“Copying to clipboard failed”).
+- `registerAssetClickHandlers()` is guarded by a flag (`window.__assetClickHandlersRegistered`) so it only registers once, like `registerEditorFileEvents()`.
+- `showAssets()` calls `chrome(t("assets.title", "Assets"))` so the breadcrumbs end with “Assets”.
+
+## Favicon
+
+`img/empire-logo.svg` is white on transparent, so it is invisible on a light tab bar. `img/favicon.svg` is a copy of it with a black background rect (`<rect width="2048" height="2035" fill="#000000"/>`, same size as the viewBox) inserted directly after the opening `<svg ...>` tag; `img/empire-logo.svg` itself is unchanged. `index.html` points `<link rel="icon">` at `img/favicon.svg`.
+
+## test/assets.js
+
+`test/assets.js` starts its own server on a temp data dir and tests the assets API end-to-end:
+
+- auth required (`GET /api/assets` returns 401 without login), empty list returns 200
+- PNG upload returns `![name](url)` editor markdown and the file appears in `/api/assets` with the same markdown
+- wrong file type (html) rejected with 400
+- PDF upload returns link markdown starting with `[` (not `![`), and `/api/assets` lists it with the same markdown
+- favicon: `/img/empire-logo.svg` and `/img/favicon.svg` answer 200, and `favicon.svg` contains a `<rect`
+
+Run from `mdwiki/` with the portable Node.js (Node is not on PATH):
+
+```
+& '..\temp-files\node\node-v22.14.0-win-x64\node.exe' test\assets.js
+```
+
+Together with `test/render.js`, `test/cm6-vendor.js`, `test/app-lint.js` and `test/smoke.js` (the last one has exactly 2 expected failures on Windows in “Sessions + restart”).

@@ -200,10 +200,13 @@ async function handle(req, res) {
     for (const e of entries) {
       if (!e.isFile()) continue;
       const name = e.name;
+      const url = '/files/assets/' + encodeURIComponent(name);
+      // PDFs are linked, not embedded: a normal markdown link instead of an image
+      const markdown = name.toLowerCase().endsWith('.pdf') ? `[${name}](${url})` : `![${name}](${url})`;
       files.push({
         name,
-        url: '/files/assets/' + encodeURIComponent(name),
-        markdown: `![${name}](/files/assets/${encodeURIComponent(name)})`,
+        url,
+        markdown,
       });
     }
     files.sort((a, b) => a.name.localeCompare(b.name, 'en'));
@@ -258,7 +261,10 @@ async function handle(req, res) {
     await fsp.mkdir(dir, { recursive: true });
     while (fs.existsSync(path.join(dir, name))) name = `${path.basename(clean, ext)}-${n++}${ext}`;
     await fsp.writeFile(path.join(dir, name), buf);
-    return send(res, 200, { ok: true, url: '/files/assets/' + encodeURIComponent(name), markdown: `![${name}](/files/assets/${encodeURIComponent(name)})` });
+    const fileUrl = '/files/assets/' + encodeURIComponent(name);
+    // PDFs are linked, not embedded: a normal markdown link instead of an image
+    const markdown = ext === '.pdf' ? `[${name}](${fileUrl})` : `![${name}](${fileUrl})`;
+    return send(res, 200, { ok: true, url: fileUrl, markdown });
   }
   // Embedded files (images etc.), non-Markdown only
   if (p.startsWith('/files/') && m === 'GET') {

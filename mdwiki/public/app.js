@@ -93,7 +93,8 @@ const EMPIRE_TEXT = {
   "nav.assets": "Assets",
   "assets.title": "Assets",
   "assets.copy": "Copy Markdown link",
-  "assets.empty": "No assets yet.",
+  "assets.copied": "Copy confirmed.",
+  "assets.empty": "No archives yet. Drop images here.",
   // Breadcrumbs
   "crumbs.home": "Command",
   // Side titles
@@ -787,59 +788,130 @@ async function showAssets() {
   } catch (e) {
     uiAlert(e.message);
   }
-  chrome();
+  chrome(t("assets.title", "Assets"));
 }
 
 function renderAssets(files) {
   const titleHtml = `<h1 class="vh">${ico("page")}<span>${esc(t("assets.title", "Assets"))}</span></h1>`;
-  let body;
-  if (!files.length) {
-    body = `<p class="muted">${esc(t("assets.empty", "No assets yet."))}</p>`;
-  } else {
-    body =
-      '<div class="assets-grid" id="assetsGrid">' +
+  const emptyText = t("assets.empty", "No assets yet. Drop images here.");
+  const gridHtml = files.length
+    ? '<div class="assets-grid" id="assetsGrid">' +
       files
-        .map(
-          (f) =>
-            `<div class="asset-card">
-      <img class="asset-thumb" src="${esc(f.url)}" alt="${esc(f.name)}" loading="lazy">
-      <div class="asset-name">${esc(f.name)}</div>
-      <button class="asset-copy" data-markdown="${esc(f.markdown)}">${t(
-        "assets.copy",
-        "Copy Markdown link"
-      )}</button>
-    </div>`,
-        )
+        .map((f) => {
+          const isPdf = f.name.toLowerCase().endsWith(".pdf");
+          const thumb = isPdf
+            ? '<div class="asset-pdf" aria-label="PDF">PDF</div>'
+            : `<img class="asset-thumb" src="${esc(f.url)}" alt="${esc(f.name)}" loading="lazy">`;
+          return (
+            `<div class="asset-card" data-url="${esc(f.url)}">` +
+            thumb +
+            `<div class="asset-name">${esc(f.name)}</div>` +
+            `<button class="asset-copy" data-markdown="${esc(f.markdown)}">${t(
+              "assets.copy",
+              "Copy Markdown link"
+            )}</button>` +
+            "</div>"
+          );
+        })
         .join("") +
-      "</div>";
-  }
-  setView(titleHtml + body);
-  registerAssetDropEvents($("assetsGrid"));
+      "</div>"
+    : `<p class="muted">${esc(emptyText)}</p>`;
+  setView(titleHtml + `<div class="assets-drop" id="assetsDrop">${gridHtml}</div>`);
+  registerAssetDropEvents($("assetsDrop"));
+}
+
+let assetDragCount = 0;
+function assetHasFiles(e) {
+  return e.dataTransfer && e.dataTransfer.types && e.dataTransfer.types.includes("Files");
+}
+function assetHighlight(on) {
+  const area = $("assetsDrop");
+  if (area) area.classList.toggle("dragover", !!on);
 }
 
 // Click delegation for the assets view: copy Markdown link / open preview
 function registerAssetClickHandlers() {
-  $("view").addEventListener("click", (e) => {
+  if (window.__assetClickHandlersRegistered) return;
+  window.__assetClickHandlersRegistered = true;
+
+  const copiedText = t("assets.copied", "Copied");
+  $("view").addEventListener("click", async (e) => {
     const copy = e.target.closest(".asset-copy");
     if (copy) {
       e.preventDefault();
       const md = copy.dataset.markdown || "";
-      navigator.clipboard
-        .writeText(md)
-        .then(() => {
-          const prev = $("status").textContent;
-          setStatus("Copied");
-          setTimeout(() => {
-            if ($("status").textContent === "Copied") setStatus(prev || "");
-          }, 1200);
-        })
-        .catch(() => uiAlert("Copying to clipboard failed"));
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(md);
+        } else {
+          // Plain http (e.g. http://<LAN-IP>:3100): the Clipboard API is blocked,
+          // so fall back to a hidden textarea + document.execCommand("copy").
+          const ta = document.createElement("textarea");
+          ta.value = md;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          ta.style.left = "0";
+          ta.style.top = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            ta.setSelectionRange(0, ta.value.length);
+          } catch (err) {}
+          document.execCommand("copy");
+          ta.remove();
+        }
+        const prev = $("status").textContent;
+        setStatus(copiedText);
+        setTimeout(() => {
+          if ($("status").textContent === copiedText) setStatus(prev || "");
+        }, 1200);
+      } catch (err) {
+        await uiAlert("Copying to clipboard failed");
+      }
       return;
     }
     const card = e.target.closest(".asset-card");
     if (card && !e.target.closest(".asset-copy")) {
       const thumb = card.querySelector(".asset-thumb");
       if (thumb) openAssetPreview(thumb.src, thumb.alt);
+      else {
+        const url = card.dataset.url;
+        if (url) window.open(url, "_blank");
+      }
+    }
+  });
+
+  // Drag & drop on #view while the Assets view is shown: a file dropped next to
+  // the drop area is uploaded and never opens in the browser tab.
+  $("view").addEventListener("dragenter", (e) => {
+    if (!$("assetsDrop") || !assetHasFiles(e)) return;
+    e.preventDefault();
+    assetDragCount++;
+    assetHighlight(true);
+  });
+  $("view").addEventListener("dragover", (e) => {
+    if (!$("assetsDrop") || !assetHasFiles(e)) return;
+    e.preventDefault();
+  });
+  $("view").addEventListener("dragleave", (e) => {
+    if (!$("assetsDrop") || !assetHasFiles(e)) return;
+    assetDragCount = Math.max(0, assetDragCount - 1);
+    assetHighlight(assetDragCount > 0);
+  });
+  $("view").addEventListener("drop", async (e) => {
+    if (!$("assetsDrop") || !assetHasFiles(e)) return;
+    e.preventDefault();
+    assetDragCount = 0;
+    assetHighlight(false);
+    if (e.target.closest(".assets-drop")) return; // the drop area handles it
+    const files = e.dataTransfer ? e.dataTransfer.files : null;
+    if (!files || !files.length) return;
+    try {
+      await uploadFiles(Array.from(files));
+      const data = await api("GET", "/api/assets");
+      renderAssets(data.files || []);
+    } catch (err) {
+      await uiAlert(err.message);
     }
   });
 }
@@ -870,20 +942,27 @@ function closeAssetPreview() {
   if (assetPreviewOverlay) assetPreviewOverlay.hidden = true;
 }
 
-function registerAssetDropEvents(grid) {
-  if (!grid) return;
-  grid.addEventListener("dragover", (e) => {
-    if (e.dataTransfer && e.dataTransfer.types && e.dataTransfer.types.includes("Files")) {
-      e.preventDefault();
-      grid.classList.add("dragover");
-    }
-  });
-  grid.addEventListener("dragleave", () => {
-    grid.classList.remove("dragover");
-  });
-  grid.addEventListener("drop", async (e) => {
+function registerAssetDropEvents(area) {
+  if (!area) return;
+  area.addEventListener("dragenter", (e) => {
+    if (!assetHasFiles(e)) return;
     e.preventDefault();
-    grid.classList.remove("dragover");
+    assetDragCount++;
+    assetHighlight(true);
+  });
+  area.addEventListener("dragover", (e) => {
+    if (!assetHasFiles(e)) return;
+    e.preventDefault();
+  });
+  area.addEventListener("dragleave", (e) => {
+    if (!assetHasFiles(e)) return;
+    assetDragCount = Math.max(0, assetDragCount - 1);
+    assetHighlight(assetDragCount > 0);
+  });
+  area.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    assetDragCount = 0;
+    assetHighlight(false);
     const files = e.dataTransfer ? e.dataTransfer.files : null;
     if (!files || !files.length) return;
     try {
@@ -1079,7 +1158,7 @@ $("newPage").onclick = async () => {
 };
 $("newFolder").onclick = async () => {
   const ctx = ctxFolder(),
-    kind = "chapter",
+    kind = $("newFolder").dataset.kind || "chapter",
     what = levelName(kind);
   const promptKey = ctx ? "prompt.newFolder" : "prompt.newFolder.root";
   const promptTpl = t(promptKey, `Name of the new ${what}` + (ctx ? ` (in ${ctx.path})` : "") + ":");

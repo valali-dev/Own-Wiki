@@ -52,9 +52,20 @@ function startServer() {
     ok(r.status === 400, 'html upload rejected with 400');
     ok(!r.data.ok, 'wrong file type is not ok');
 
+    console.log('Upload PDF');
+    const pdf = Buffer.from('%PDF-1.4 fake pdf content for the assets test');
+    r = await api('POST', '/api/upload?name=spec.pdf', undefined, pdf);
+    ok(r.status === 200 && r.data.markdown.startsWith('[') && !r.data.markdown.startsWith('!['), 'upload pdf returns a link, not an image');
+    ok(r.data.markdown === '[spec.pdf](/files/assets/spec.pdf)', 'pdf markdown is a normal link');
+    r = await api('GET', '/api/assets');
+    ok(r.status === 200 && r.data.files.some((f) => f.name === 'spec.pdf' && f.markdown === '[spec.pdf](/files/assets/spec.pdf)'), 'assets list lists the pdf with link markdown');
+
     console.log('Favicon');
     r = await api('GET', '/img/empire-logo.svg');
-    ok(r.status === 200, 'favicon file answers 200');
+    ok(r.status === 200, 'empire-logo.svg answers 200');
+    r = await api('GET', '/img/favicon.svg');
+    ok(r.status === 200, 'favicon.svg answers 200');
+    ok(Buffer.isBuffer(r.data) && r.data.toString('utf8').includes('<rect'), 'favicon.svg contains a <rect background');
 
   } catch (e) { fails++; console.error('TEST CRASHED', e); }
   await new Promise(r => { srv.once('exit', r); srv.kill(); });
