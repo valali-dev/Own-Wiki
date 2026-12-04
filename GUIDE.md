@@ -91,7 +91,7 @@ Everything below the old sections is unchanged; this section is the up-to-date p
 
 ### Test/verification status right now
 - `node test/render.js` (Markdown renderer, XSS, wiki links; it runs the real `resolveWikiLink` with a test index): **all passed**.
-- `node test/assets.js` (assets API, PDF upload/link, favicon): **15 passed, 0 failed**.
+- `node test/assets.js` (assets API, PDF upload/link, favicon, delete): **28 passed, 0 failed**.
 - `node test/cm6-vendor.js` (CM6 vendor imports): **all passed**.
 - `node test/app-lint.js` (app.js lint for `$("#...")`): **all passed**.
 - `node test/smoke.js` (server API + security): **39 passed, 2 failed on Windows**. Both failures are in the section
@@ -348,6 +348,7 @@ The console prints `mdwiki running on port ...`; open that address in the browse
 | POST | `/api/folder` | `{path}` create folder |
 | POST | `/api/rename` | `{from, to}` rename/move |
 | DELETE | `/api/item?path=` | Delete page or folder |
+| DELETE | `/api/asset?name=` | Delete one uploaded asset from `data/assets/` (plain file name only; 400 on bad names, 404 if missing) |
 | GET | `/api/search?q=` | Full-text search |
 | POST | `/api/upload?name=x.png` | Upload image (raw data in the body) |
 | GET | `/api/export` | Backup: data folder as `.tar.gz` (without `.sessions.json`) |
@@ -357,8 +358,9 @@ The console prints `mdwiki running on port ...`; open that address in the browse
 
 The Assets view (`showAssets()` / `renderAssets()` in `app.js`, reached via the “Assets” top-nav button) lists the files in `data/assets/` — the same folder editor uploads land in — through `GET /api/assets` (login required).
 
-- **Tiles:** images (png, jpg, gif, webp, svg) show as thumbnail tiles with name + “Copy Markdown link” button; PDFs show as a square “PDF” CSS box (no ``) whose markdown is a normal link `[name](url)` — both `/api/assets` and `/api/upload` return `[name](url)` for `.pdf` files, `![name](url)` for everything else. Clicking a PDF tile opens the file in a new tab.
-- **Drop zone:** `renderAssets` always renders an `.assets-drop` block (block, min-height about 50vh) containing the grid or the text “No assets yet. Drop images here.” The `dragover`/`drag`/`drop` events go on this whole area, not only on the grid. While the Assets view is shown, `dragover`/`drop` also run on `#view`, so a file dropped next to the zone is uploaded and never opens in the browser tab; file drags there are canceled (`preventDefault`). A dragenter/dragleave counter (`assetDragCount`) toggles the highlight only when the count transitions 0↔1, so it does not flicker when moving over child elements.
+- **Tiles:** images (png, jpg, gif, webp, svg) show as thumbnail tiles with name + “Copy Markdown link” button; PDFs show as a square “PDF” CSS box (no `img` element) whose markdown is a normal link `[name](url)` — both `/api/assets` and `/api/upload` return `[name](url)` for `.pdf` files, `![name](url)` for everything else. Clicking a PDF tile opens the file in a new tab.
+- **Delete:** every tile (images and PDFs) also gets a small “Delete” button next to “Copy Markdown link” (class `danger`, square corners, `data-name` with the file name). Clicking it shows the danger confirm dialog (`assets.confirmDelete`, message `assets.confirmDelete` with `{name}` replaced by the file name); on confirm the frontend calls `DELETE /api/asset?name=`, then reloads the list via `GET /api/assets` and re-renders. The server rejects empty names, names with `/` or `\`, NUL bytes, names starting with a dot, and anything where `path.basename(name) !== name` with 400, and answers 404 when the file is missing or not a regular file. Folders are never deleted. Deleted files are gone for good — restore only from a backup.
+- **Drop zone:** `renderAssets` always renders an `.assets-drop` block (block, min-height about 50vh) containing the grid or the text “No assets yet. Drop images here.” The `dragenter`/`dragover`/`dragleave`/`drop` events go on this whole area, not only on the grid. While the Assets view is shown, `dragover`/`drop` also run on `#view`, so a file dropped next to the zone is uploaded and never opens in the browser tab; file drags there are canceled (`preventDefault`). A dragenter/dragleave counter (`assetDragCount`) toggles the highlight only when the count transitions 0↔1, so it does not flicker when moving over child elements.
 - **Copy button:** `navigator.clipboard.writeText` is used only when `navigator.clipboard && window.isSecureContext`. The wiki runs on plain `http://<LAN-IP>:3100`, where the Clipboard API is blocked — in that case the code falls back to a hidden `<textarea>` + `document.execCommand("copy")`, then removes the textarea. Everything is wrapped in try/catch; success shows “Copied” (translated via `t()`, Empire text `assets.copied`), failure shows the existing alert (“Copying to clipboard failed”).
 - `registerAssetClickHandlers()` is guarded by a flag (`window.__assetClickHandlersRegistered`) so it only registers once, like `registerEditorFileEvents()`.
 - `showAssets()` calls `chrome(t("assets.title", "Assets"))` so the breadcrumbs end with “Assets”.

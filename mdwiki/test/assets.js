@@ -31,6 +31,7 @@ function startServer() {
   try {
     console.log('Auth');
     ok((await api('GET', '/api/assets')).status === 401, 'assets list needs login');
+    ok((await api('DELETE', '/api/asset?name=asset.png')).status === 401, 'delete asset without login returns 401');
     let r = await api('POST', '/api/login', { password: PW });
     ok(r.status === 200 && cookie.startsWith('sid='), 'login accepted, cookie set');
 
@@ -59,6 +60,28 @@ function startServer() {
     ok(r.data.markdown === '[spec.pdf](/files/assets/spec.pdf)', 'pdf markdown is a normal link');
     r = await api('GET', '/api/assets');
     ok(r.status === 200 && r.data.files.some((f) => f.name === 'spec.pdf' && f.markdown === '[spec.pdf](/files/assets/spec.pdf)'), 'assets list lists the pdf with link markdown');
+
+    console.log('Delete assets');
+    r = await api('DELETE', '/api/asset?name=asset.png');
+    ok(r.status === 200 && r.data.ok === true, 'uploaded png can be deleted (200, {ok:true})');
+    r = await api('GET', '/api/assets');
+    ok(r.status === 200 && !r.data.files.some((f) => f.name === 'asset.png'), 'deleted png missing from GET /api/assets');
+    r = await api('GET', '/files/assets/asset.png');
+    ok(r.status === 404, 'GET /files/assets/<name> returns 404 after delete');
+    r = await api('DELETE', '/api/asset?name=asset.png');
+    ok(r.status === 404, 'deleting the same name again returns 404');
+    for (const bad of ['../x.png', 'a/b.png', '.sessions.json', '']) {
+      r = await api('DELETE', '/api/asset?name=' + encodeURIComponent(bad));
+      ok(r.status === 400, 'bad name rejected with 400: ' + JSON.stringify(bad));
+    }
+    r = await api('PUT', '/api/page', { path: 'Shelf/Keep.md', content: '# Keep me' });
+    ok(r.status === 200, 'a page created before still exists afterwards (create 200)');
+    r = await api('GET', '/api/page?path=' + encodeURIComponent('Shelf/Keep.md'));
+    ok(r.status === 200 && r.data.content === '# Keep me', 'page created before still exists afterwards (read back)');
+    r = await api('DELETE', '/api/asset?name=spec.pdf');
+    ok(r.status === 200 && r.data.ok === true, 'a pdf can be deleted too (200, {ok:true})');
+    r = await api('GET', '/api/assets');
+    ok(r.status === 200 && !r.data.files.some((f) => f.name === 'spec.pdf'), 'deleted pdf missing from GET /api/assets');
 
     console.log('Favicon');
     r = await api('GET', '/img/empire-logo.svg');

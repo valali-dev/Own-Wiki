@@ -93,6 +93,8 @@ const EMPIRE_TEXT = {
   "nav.assets": "Assets",
   "assets.title": "Assets",
   "assets.copy": "Copy Markdown link",
+  "assets.delete": "Eliminate",
+  "assets.confirmDelete": "Eliminate {name}? Pages that use it will show a broken image. This cannot be undone.",
   "assets.copied": "Copy confirmed.",
   "assets.empty": "No archives yet. Drop images here.",
   // Breadcrumbs
@@ -810,6 +812,10 @@ function renderAssets(files) {
               "assets.copy",
               "Copy Markdown link"
             )}</button>` +
+            `<button class="asset-delete danger" data-name="${esc(f.name)}">${t(
+              "assets.delete",
+              "Delete"
+            )}</button>` +
             "</div>"
           );
         })
@@ -834,11 +840,27 @@ function registerAssetClickHandlers() {
   if (window.__assetClickHandlersRegistered) return;
   window.__assetClickHandlersRegistered = true;
 
-  const copiedText = t("assets.copied", "Copied");
   $("view").addEventListener("click", async (e) => {
+    const del = e.target.closest(".asset-delete");
+    if (del) {
+      e.preventDefault();
+      const name = del.dataset.name || "";
+      const msg = t("assets.confirmDelete", "Delete {name}? Pages that use it will show a broken image. This cannot be undone.")
+        .replace("{name}", name);
+      if (!await uiConfirm(msg, { danger: true })) return;
+      try {
+        await api("DELETE", "/api/asset?name=" + encodeURIComponent(name));
+        const data = await api("GET", "/api/assets");
+        renderAssets(data.files || []);
+      } catch (err) {
+        await uiAlert(err.message);
+      }
+      return;
+    }
     const copy = e.target.closest(".asset-copy");
     if (copy) {
       e.preventDefault();
+      const copiedText = t("assets.copied", "Copied");
       const md = copy.dataset.markdown || "";
       try {
         if (navigator.clipboard && window.isSecureContext) {
@@ -857,7 +879,7 @@ function registerAssetClickHandlers() {
           try {
             ta.setSelectionRange(0, ta.value.length);
           } catch (err) {}
-          document.execCommand("copy");
+          if (!document.execCommand("copy")) throw new Error("Copy failed");
           ta.remove();
         }
         const prev = $("status").textContent;
@@ -871,7 +893,7 @@ function registerAssetClickHandlers() {
       return;
     }
     const card = e.target.closest(".asset-card");
-    if (card && !e.target.closest(".asset-copy")) {
+    if (card && !e.target.closest(".asset-copy") && !e.target.closest(".asset-delete")) {
       const thumb = card.querySelector(".asset-thumb");
       if (thumb) openAssetPreview(thumb.src, thumb.alt);
       else {

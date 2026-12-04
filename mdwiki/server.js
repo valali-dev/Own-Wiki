@@ -213,6 +213,22 @@ async function handle(req, res) {
     return send(res, 200, { ok: true, files });
   }
 
+  // Delete one asset from data/assets/. The name must be a plain file name
+  // (no folders, no path tricks) — never delete folders.
+  if (p === '/api/asset' && m === 'DELETE') {
+    const name = url.searchParams.get('name') || '';
+    if (!name || name.includes('/') || name.includes('\\') || name.includes('\0') || name.startsWith('.') || path.basename(name) !== name) {
+      return send(res, 400, { error: 'Invalid asset name' });
+    }
+    const assetsDir = path.join(DATA_DIR, 'assets');
+    const abs = path.join(assetsDir, name);
+    if (abs !== assetsDir && !abs.startsWith(assetsDir + path.sep)) return send(res, 400, { error: 'Invalid asset name' });
+    const st = await fsp.stat(abs).catch(() => null);
+    if (!st || !st.isFile()) return send(res, 404, { error: 'Asset not found' });
+    await fsp.unlink(abs);
+    return send(res, 200, { ok: true });
+  }
+
   if (p === '/api/page' && m === 'GET') {
     const rel = url.searchParams.get('path') || ''; requireMd(rel);
     const text = await fsp.readFile(safePath(rel), 'utf8').catch(() => { throw httpErr(404, 'Page not found'); });
