@@ -90,6 +90,10 @@ const EMPIRE_TEXT = {
   "nav.shelves": "Shelves",
   "nav.books": "Books",
   "nav.chapters": "Chapters",
+  "nav.assets": "Assets",
+  "assets.title": "Assets",
+  "assets.copy": "Copy Markdown link",
+  "assets.empty": "No assets yet.",
   // Breadcrumbs
   "crumbs.home": "Command",
   // Side titles
@@ -507,6 +511,7 @@ function showApp() {
   $("login").hidden = true;
   $("app").hidden = false;
   registerEditorFileEvents();
+  registerAssetClickHandlers();
   init();
 }
 $("loginForm").addEventListener("submit", async (e) => {
@@ -771,6 +776,124 @@ function renderPageView() {
   );
 }
 
+// ---- Assets view (upload images without a page) ----
+async function showAssets() {
+  sel = "";
+  try {
+    const data = await api("GET", "/api/assets");
+    renderAssets(data.files || []);
+  } catch (e) {
+    uiAlert(e.message);
+  }
+  chrome();
+}
+
+function renderAssets(files) {
+  const titleHtml = `<h1 class="vh">${ico("page")}<span>${esc(t("assets.title", "Assets"))}</span></h1>`;
+  let body;
+  if (!files.length) {
+    body = `<p class="muted">${esc(t("assets.empty", "No assets yet."))}</p>`;
+  } else {
+    body =
+      '<div class="assets-grid" id="assetsGrid">' +
+      files
+        .map(
+          (f) =>
+            `<div class="asset-card">
+      <img class="asset-thumb" src="${esc(f.url)}" alt="${esc(f.name)}" loading="lazy">
+      <div class="asset-name">${esc(f.name)}</div>
+      <button class="asset-copy" data-markdown="${esc(f.markdown)}">${t(
+        "assets.copy",
+        "Copy Markdown link"
+      )}</button>
+    </div>`,
+        )
+        .join("") +
+      "</div>";
+  }
+  setView(titleHtml + body);
+  registerAssetDropEvents($("assetsGrid"));
+}
+
+// Click delegation for the assets view: copy Markdown link / open preview
+function registerAssetClickHandlers() {
+  $("view").addEventListener("click", (e) => {
+    const copy = e.target.closest(".asset-copy");
+    if (copy) {
+      e.preventDefault();
+      const md = copy.dataset.markdown || "";
+      navigator.clipboard
+        .writeText(md)
+        .then(() => {
+          const prev = $("status").textContent;
+          setStatus("Copied");
+          setTimeout(() => {
+            if ($("status").textContent === "Copied") setStatus(prev || "");
+          }, 1200);
+        })
+        .catch(() => uiAlert("Copying to clipboard failed"));
+      return;
+    }
+    const card = e.target.closest(".asset-card");
+    if (card && !e.target.closest(".asset-copy")) {
+      const thumb = card.querySelector(".asset-thumb");
+      if (thumb) openAssetPreview(thumb.src, thumb.alt);
+    }
+  });
+}
+
+let assetPreviewOverlay = null;
+function openAssetPreview(src, name) {
+  if (!assetPreviewOverlay) {
+    assetPreviewOverlay = document.createElement("div");
+    assetPreviewOverlay.id = "assetPreview";
+    assetPreviewOverlay.innerHTML =
+      '<div class="asset-preview-back">' +
+      '<button class="asset-preview-close">&#215;</button>' +
+      '<img class="asset-preview-img" src="" alt="">' +
+      '<p class="asset-preview-name"></p>' +
+      "</div>";
+    document.body.appendChild(assetPreviewOverlay);
+    assetPreviewOverlay.querySelector(".asset-preview-close").onclick = closeAssetPreview;
+    assetPreviewOverlay.querySelector(".asset-preview-back").onclick = (ev) => {
+      const back = assetPreviewOverlay.querySelector(".asset-preview-back");
+      if (ev.target === back) closeAssetPreview();
+    };
+  }
+  assetPreviewOverlay.querySelector(".asset-preview-img").src = src;
+  assetPreviewOverlay.querySelector(".asset-preview-name").textContent = name;
+  assetPreviewOverlay.hidden = false;
+}
+function closeAssetPreview() {
+  if (assetPreviewOverlay) assetPreviewOverlay.hidden = true;
+}
+
+function registerAssetDropEvents(grid) {
+  if (!grid) return;
+  grid.addEventListener("dragover", (e) => {
+    if (e.dataTransfer && e.dataTransfer.types && e.dataTransfer.types.includes("Files")) {
+      e.preventDefault();
+      grid.classList.add("dragover");
+    }
+  });
+  grid.addEventListener("dragleave", () => {
+    grid.classList.remove("dragover");
+  });
+  grid.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    grid.classList.remove("dragover");
+    const files = e.dataTransfer ? e.dataTransfer.files : null;
+    if (!files || !files.length) return;
+    try {
+      await uploadFiles(Array.from(files));
+      const data = await api("GET", "/api/assets");
+      renderAssets(data.files || []);
+    } catch (err) {
+      await uiAlert(err.message);
+    }
+  });
+}
+
 // ---- Chrome: breadcrumbs, side navigation, details, actions ----
 function chrome(listLabel) {
   renderCrumbs(listLabel);
@@ -927,7 +1050,8 @@ for (const b of document.querySelectorAll("#topnav button"))
   b.onclick = async () => {
     if (await leaveEditor()) {
       $("search").value = "";
-      showList(b.dataset.view);
+      if (b.dataset.view === "assets") showAssets();
+      else showList(b.dataset.view);
     }
   };
 

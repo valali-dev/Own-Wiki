@@ -186,6 +186,29 @@ async function handle(req, res) {
   if (p === '/api/session' && m === 'GET') return send(res, 200, { ok: true });
   if (p === '/api/tree' && m === 'GET') return send(res, 200, await buildTree(DATA_DIR));
   if (p === '/api/search' && m === 'GET') return send(res, 200, await search((url.searchParams.get('q') || '').trim() || '\u0000'));
+  // Assets view: list all uploaded images in data/assets/ (auth required, no second storage place)
+  if (p === '/api/assets' && m === 'GET') {
+    const dir = path.join(DATA_DIR, 'assets');
+    let entries;
+    try {
+      entries = await fsp.readdir(dir, { withFileTypes: true });
+    } catch (e) {
+      if (e.code === 'ENOENT') return send(res, 200, { ok: true, files: [] });
+      throw e;
+    }
+    const files = [];
+    for (const e of entries) {
+      if (!e.isFile()) continue;
+      const name = e.name;
+      files.push({
+        name,
+        url: '/files/assets/' + encodeURIComponent(name),
+        markdown: `![${name}](/files/assets/${encodeURIComponent(name)})`,
+      });
+    }
+    files.sort((a, b) => a.name.localeCompare(b.name, 'en'));
+    return send(res, 200, { ok: true, files });
+  }
 
   if (p === '/api/page' && m === 'GET') {
     const rel = url.searchParams.get('path') || ''; requireMd(rel);
