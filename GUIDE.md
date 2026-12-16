@@ -145,6 +145,7 @@ files on disk. Access only on the home network and via Tailscale, so no HTTPS of
 - The login brake and real sessions are covered by `test/smoke.js` and the Docker test, not by an automatic browser test.
 - The **Docker image was built and tested on the home server (2026-11-21)**: login, create shelf/book/page, editor, restart keeps sessions and data, image paste and drag-and-drop, backup button. The container runs as user `node` (UID 1000); the data folder must be writable by UID 1000 (`sudo chown 1000:1000 data`). Password is read from `.env` (copy `.env.example` to `.env` and `chmod 600 .env`). Ports are bound to specific interfaces (see docker-compose.yml), not all interfaces.
 - **Scrolling to in-page anchors** (`[data-hid]` / `data-anchor`), **same-page `[[#Heading]]` wiki links**, and **image sizes** (`![Alt|300x200]`) have not been tested in a browser yet.
+- **Page export buttons** (the two Actions buttons, added 2026-12-16): "Export Markdown (ZIP)" and "Export PDF" have not been tested in a browser. The download (blob + temporary link click) and the printed/PDF output (the `@media print` rules, `#printTitle`, theme override) have not been verified in a browser; only the server route `GET /api/export-page` and the ZIP writer are covered by `test/smoke.js` (section "Export page") and `test/zip.js`.
 
 ## UI conventions (read this before touching the frontend)
 
@@ -371,6 +372,50 @@ Three renderer extensions have been added to `md()` in `app.js`:
 - **Mobile layout is read-only on purpose (checked by the user).** Editing is only meant for the desktop layout (on a phone, switch the browser to desktop view). Do not 'fix' this.
 - **Autosave stays off by default** (no version history; an accidental deletion would be saved after 3 seconds).
 
+## Export
+
+### Page export (ZIP + PDF), added 2026-12-16
+
+- **Route** `GET /api/export-page?path=<page path>` (login required, like `/api/export`):
+  - Reads the page with `safePath()`; `404` if it is missing, `400` if the path does not end in `.md`.
+  - Scans the page text for `/files/` URLs (image/link references: `](&lt;/files/...)`, `src="/files/..."`, `href="/files/..."`).
+    Each URL is percent-decoded with `dec()`, the `/files/` prefix is stripped, and the result is validated with `safePath()`.
+    Files that do not exist, end in `.md`, or that `safePath()` rejects (path tricks, dot files) are **skipped silently** —
+    their link stays untouched in the exported text. Duplicates are collected only once. If the total size of the collected
+    files exceeds **100 MB**, the route answers `413 {"error": "Export too large"}`.
+  - Builds the ZIP **in memory** with a dependency-free writer (`mdwiki/lib/zip.js`: local file headers, central directory,
+    end-of-central-directory record; method 8 `zlib.deflateRawSync` when it is smaller than stored, else method 0; CRC-32 via
+    `zlib.crc32` when available, otherwise a local table; general purpose flag bit 11 set for UTF-8 names; DOS date/time from
+    now; no zip64, no encryption). No npm packages, no tar/zip shell-outs.
+  - **ZIP content:** the first entry is `&lt;page file name&gt;` (e.g. `Docker.md`) containing the page text with every
+    *collected* `/files/&lt;rel&gt;` rewritten to the relative `&lt;rel&gt;` (e.g. `assets/x.png`), the percent-encoding kept
+    exactly as written in the original link; the Obsidian size syntax `![Alt|300x200](...)` is untouched, and `[[wiki links]]`
+    are **not converted** — they stay as-is. One entry per collected file, under its relative path `&lt;rel&gt;`. The stored
+    page on disk is never modified, only the exported copy.
+  - Response: `200`, `Content-Type: application/zip`, `X-Content-Type-Options: nosniff`, and `Content-Disposition: attachment`
+    with an ASCII fallback `filename=` plus `filename*=UTF-8''&lt;encodeURIComponent(&lt;page name without .md&gt;.zip)&gt;`.
+
+### Frontend (the two buttons in the Actions panel)
+
+- `index.html` adds two buttons below "Rename / Move": **Export Markdown (ZIP)** (`#exportMd`) and **Export PDF** (`#exportPdf`),
+  both enabled only when the selected node is a page and the editor is closed (same rule as Edit). `#printTitle` sits directly
+  above `#view` inside `#content` (hidden on screen).
+- **Export Markdown (ZIP)**: `fetch("/api/export-page?path=" + encodeURIComponent(sel), { credentials: "include" })`, status text
+  via `setStatus` (`"Preparing export..."`, empire: `"Preparing extraction..."`), blob + temporary link click, previous status
+  restored. The file name comes from the server's `Content-Disposition` header when present, otherwise `&lt;page name&gt;.zip`.
+  On error the server's message is shown with `uiAlert` (same as the backup button).
+- **Export PDF**: sets `#printTitle` to the page name (file name without `.md`) and `document.title` to the same text (so the
+  browser offers it as the file name), calls `window.print()`, and a one-time `afterprint` listener restores `document.title`
+  and empties `#printTitle`. No `setTimeout` tricks.
+- `style.css` adds one `@media print` block plus `@page { margin: 15mm; }`: it hides all application chrome (`#top`, `#crumbs`,
+  `#navSide`, `#actSide`, `#editorWrap`, dialogs, the asset preview overlay, the empire boot overlay and every fixed-position
+  element), lets the document flow across pages (`html, body, #app, #layout, #content` get `height: auto; overflow: visible;
+  display: block`, no grid), strips the card chrome from `#view` (no border/radius/margin/padding, `max-width: none`, white
+  background), forces a light look for **all** themes by overriding every CSS variable with `html[data-theme]` (higher
+  specificity than `[data-theme="empire"]`) and neutralising the empire theme's `#view` / `.md-body` overrides, and renders the
+  markdown print-friendly: dark underlined links without target arrows, `pre` with `white-space: pre-wrap`, `break-inside: avoid`
+  on images/pre/table rows/blockquotes, `break-after: avoid` on `h1–h3`, `img max-width: 100%`.
+
 ## API quick reference
 
 | Method | Path | Purpose |
@@ -388,6 +433,7 @@ Three renderer extensions have been added to `md()` in `app.js`:
 | GET | `/api/search?q=` | Full-text search |
 | POST | `/api/upload?name=x.png` | Upload image (raw data in the body) |
 | GET | `/api/export` | Backup: data folder as `.tar.gz` (without `.sessions.json`) |
+| GET | `/api/export-page?path=` | Export one page as a `.zip` (the page plus the `/files/` files it uses) |
 | GET | `/files/assets/x.png` | Serve file (never `.md`) |
 
 ## Assets view

@@ -235,3 +235,107 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 #empireBoot .ok { color: #bc1e22; }
 #empireBoot.fade-out { opacity: 0; transition: opacity 0.2s ease; }
 
+/* ===== Print / PDF export ===== */
+/* #printTitle is hidden on screen; shown as the printed document title. */
+#printTitle { display: none; }
+
+@page { margin: 15mm; }
+
+@media print {
+  /* ---- Hide all application chrome, dialogs, overlays and fixed elements ---- */
+  #top, #crumbs, #navSide, #actSide, #editorWrap,
+  .modal-back, .modal, .modal-msg, .modal-input, .modal-btns,
+  #assetPreview, #empireBoot, #empireBootText,
+  #login, #loginForm { display: none !important; }
+
+  /* ---- Let the document flow across printed pages ---- */
+  html, body, #app, #layout, #content {
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  #layout { grid-template-columns: none; }
+
+  /* ---- The page body: plain white, full width, no card chrome ---- */
+  #view {
+    border: none;
+    border-radius: 0;
+    margin: 0;
+    padding: 0;
+    max-width: none;
+    background: #fff;
+  }
+
+  /* ---- Forced light look for EVERY theme (specificity beats [data-theme="empire"]) ---- */
+  html[data-theme] {
+    --bg: #ffffff;
+    --panel: #ffffff;
+    --fg: #000000;
+    --muted: #555555;
+    --line: #cccccc;
+    --hover: #f5f5f5;
+    --accent: #0000cc;
+    --accent-fg: #ffffff;
+    --head: #ffffff;
+    --head-text: #000000;
+    --danger: #cc0000;
+    --code: #f2f2f2;
+    --valor: #e8e8e8;
+    --c-shelf: #000000;
+    --c-book: #000000;
+    --c-chapter: #000000;
+    --c-page: #000000;
+  }
+  html, body { background: #fff !important; color: #000 !important; }
+  /* Neutralise the empire theme's #view / .md-body overrides (backgrounds, borders,
+     fonts, glows, text-shadow) so the printed page is black on white in every theme. */
+  [data-theme="empire"] #view { background: #fff; border: none; }
+  [data-theme="empire"] .md-body h1,
+  [data-theme="empire"] #view > h1.vh { text-transform: none; letter-spacing: normal; }
+  [data-theme="empire"] .md-body th { background: #eee; color: #000; }
+  [data-theme="empire"] .md-body pre { border-left: none; }
+
+  /* ---- The printed title (hidden on screen, large here) ---- */
+  #printTitle {
+    display: block;
+    font-size: 26px;
+    font-weight: 700;
+    color: #000;
+    border-bottom: 2px solid #000;
+    padding-bottom: 6px;
+    margin: 0 0 14px;
+  }
+  #printTitle:empty { display: none; }
+
+  /* ---- Rendered markdown: dark, underlined links; no target arrows ---- */
+  .md-body a {
+    color: #000;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+  }
+  .md-body a::after { content: none !important; }
+
+  /* ---- Keep content readable across page breaks ---- */
+  .md-body pre {
+    background: #f2f2f2;
+    white-space: pre-wrap;
+    word-break: break-word;
+    border-radius: 0;
+  }
+  .md-body pre code { background: none; }
+  .md-body code { background: #f2f2f2; border-radius: 0; }
+  .md-body blockquote { border-left: 3px solid #888; color: #333; }
+  .md-body img,
+  .md-body pre,
+  .md-body table tr,
+  .md-body blockquote { break-inside: avoid; }
+  .md-body h1, .md-body h2, .md-body h3 { break-after: avoid; }
+  .md-body img { max-width: 100%; }
+  .md-body table { border-collapse: collapse; }
+  .md-body th, .md-body td { border: 1px solid #999; }
+  /* The editor and its panes never print. */
+  #editor, #preview, #cmHost, #cmHost .cm-editor { display: none !important; }
+}
+

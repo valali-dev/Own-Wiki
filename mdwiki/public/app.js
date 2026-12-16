@@ -115,6 +115,8 @@ const EMPIRE_TEXT = {
   "act.newPage": "New dossier",
   "act.rename": "Reassign",
   "act.delete": "Eliminate",
+  "act.exportMd": "Extract dossier (ZIP)",
+  "act.exportPdf": "Print dossier (PDF)",
   // View
   "view.noPage": "No dossier open",
   // Dialog buttons
@@ -141,6 +143,7 @@ const EMPIRE_TEXT = {
   "status.saving": "Processing...",
   "status.autosaveFailed": "Transmission failed",
   "status.preparingBackup": "Securing the archives...",
+  "status.preparingExport": "Preparing extraction...",
   "status.uploading": "Transmitting...",
   "status.closeEditorToSearch": "Dismiss the editor to search",
   // Search results
@@ -722,6 +725,61 @@ $("downloadBackup").onclick = async () => {
     $("acctMenu").hidden = true;
   }
 };
+
+// ---- Export current page ----
+// "Extract dossier (ZIP)": download the page markdown plus the files it uses,
+// built by the server (GET /api/export-page?path=<page path>).
+$("exportMd").onclick = async () => {
+  if (!sel) return;
+  const previousStatus = $("status").textContent;
+  setStatus(t("status.preparingExport", "Preparing export..."));
+  try {
+    const res = await fetch("/api/export-page?path=" + encodeURIComponent(sel), { credentials: "include" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const message = data.error || "Export failed (status " + res.status + ")";
+      await uiAlert(message);
+      return;
+    }
+    const blob = await res.blob();
+    // Prefer the server's Content-Disposition filename; fall back to <page name>.zip.
+    const cd = res.headers.get("content-disposition") || "";
+    const star = cd.match(/filename\*=UTF-8''([^;]+)/i);
+    const plain = cd.match(/filename="([^"]+)"/i);
+    let name = star ? decodeURIComponent(star[1]) : plain ? plain[1] : null;
+    if (!name) name = sel.replace(/\.md$/i, "") + ".zip";
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    await uiAlert("Export failed: " + e.message);
+  } finally {
+    const preparingText = t("status.preparingExport", "Preparing export...");
+    if ($("status").textContent === preparingText) setStatus(previousStatus);
+  }
+};
+
+// "Print dossier (PDF)": let the browser's print dialog save the page as a PDF.
+// The @media print rules in style.css hide the chrome and force a light look.
+$("exportPdf").onclick = () => {
+  if (!sel) return;
+  const pageName = sel.replace(/\.md$/i, "");
+  $("printTitle").textContent = pageName;
+  const prevTitle = document.title;
+  document.title = pageName;
+  const afterPrint = () => {
+    document.title = prevTitle;
+    $("printTitle").textContent = "";
+    window.removeEventListener("afterprint", afterPrint);
+  };
+  window.addEventListener("afterprint", afterPrint, { once: true });
+  window.print();
+};
 $("acctBtn").onclick = (e) => {
   e.stopPropagation();
   $("acctMenu").hidden = !$("acctMenu").hidden;
@@ -1281,7 +1339,10 @@ function renderActions() {
   const n = index.get(sel),
     ctx = ctxFolder(),
     d = ctx ? ctx.depth : 0;
-  $("edit").disabled = !(n && n.type === "page") || editing;
+  const canEdit = !!(n && n.type === "page") && !editing;
+  $("edit").disabled = !canEdit;
+  $("exportMd").disabled = !canEdit;
+  $("exportPdf").disabled = !canEdit;
   $("rename").disabled = $("delete").disabled = !n;
   const kinds = ["shelf", "book", "chapter"];
   const kind = kinds[Math.min(d, kinds.length - 1)];

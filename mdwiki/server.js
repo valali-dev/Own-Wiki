@@ -127,6 +127,7 @@ const readJson = async req => {
   const b = await readBody(req, 5 * 1024 * 1024);
   try { return JSON.parse(b.toString('utf8') || '{}'); } catch { throw httpErr(400, 'Invalid JSON'); }
 };
+const { buildZip } = require('./lib/zip');
 function send(res, status, body, headers = {}) {
   const isObj = body !== null && typeof body === 'object' && !Buffer.isBuffer(body);
   res.writeHead(status, { 'X-Content-Type-Options': 'nosniff', ...(isObj ? { 'Content-Type': 'application/json; charset=utf-8' } : {}), ...headers });
@@ -298,6 +299,61 @@ async function handle(req, res) {
     tar.stdout.pipe(res);
     tar.on('error', e => { console.error('export failed:', e.message); res.destroy(); });
     res.on('close', () => tar.kill());
+    return;
+  }
+  // Export ONE page as a .zip: the page text plus the files it references under /files/.
+  if (p === '/api/export-page' && m === 'GET') {
+    const rel = url.searchParams.get('path') || ''; requireMd(rel);
+    const abs = safePath(rel);
+    let text;
+    try { text = await fsp.readFile(abs, 'utf8'); } catch { throw httpErr(404, 'Page not found'); }
+
+    // Collect the /files/ URLs the page references: ](/files/...), ](</files/...>),
+    // src="/files/..." and href="/files/...". The scanner below stops at whitespace,
+    // quotes, angle brackets, ) and control chars; backslash escapes and %XX are kept.
+    const urls = [];
+    const rx = /\/files\/((?:[^\s"'<>\\)|\u0000-\u001f]|\\.|%[0-9A-Fa-f]{2})+)/g;
+    let m;
+    while ((m = rx.exec(text)) !== null) urls.push('/files/' + m[1]);
+
+    // Each URL: percent-decode (dec), strip the /files/ prefix, validate with safePath,
+    // check that it is an existing regular file. Missing files are skipped silently.
+    const MAX_TOTAL = 100 * 1024 * 1024;
+    let total = 0;
+    const files = new Map(); // decoded rel -> { url, abs, size } (first URL spelling wins)
+    for (const u of urls) {
+      let rawRel;
+      try { rawRel = dec(u.slice('/files/'.length)); } catch { continue; }
+      if (/\.md$/i.test(rawRel)) continue;
+      let fileAbs;
+      try { fileAbs = safePath(rawRel); } catch { continue; }
+      if (fileAbs === DATA_DIR || !fileAbs.startsWith(DATA_DIR + path.sep)) continue;
+      const st = await fsp.stat(fileAbs).catch(() => null);
+      if (!st || !st.isFile()) continue;
+      if (!files.has(rawRel)) { total += st.size; files.set(rawRel, { url: u, abs: fileAbs, size: st.size }); }
+      if (total > MAX_TOTAL) throw httpErr(413, 'Export too large');
+    }
+
+    // Build the ZIP: first entry = the page (rewritten copy), then one entry per collected file.
+    // Only the EXPORTED page text is rewritten; the stored page is never touched.
+    // Each collected "/files/<rel>" becomes the relative "<rel>" (percent-encoding kept).
+    const entries = [];
+    let exportText = text;
+    for (const [rawRel, info] of files) {
+      exportText = exportText.split(info.url).join(rawRel);
+      entries.push({ name: rawRel, data: await fsp.readFile(info.abs) });
+    }
+    entries.unshift({ name: path.basename(abs), data: Buffer.from(exportText, 'utf8') });
+
+    const zip = buildZip(entries);
+    const zipName = path.basename(rel, '.md') + '.zip';
+    const asciiName = zipName.replace(/[^ -~]/g, '_');
+    res.writeHead(200, {
+      'Content-Type': 'application/zip',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(zipName)}`,
+    });
+    res.end(zip);
     return;
   }
   return send(res, 404, { error: 'Not found' });
