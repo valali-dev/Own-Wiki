@@ -26,16 +26,19 @@ Without Docker (for testing, Node 18+ required):
 
 ```
 server.js            Backend (Node standard library only, no npm packages)
+lib/zip.js           Dependency-free ZIP writer for the page export
 public/index.html    User interface
 public/app.js        Frontend logic (login, tree, editor, search, own dialogs)
 public/cm-editor.js  CodeMirror 6 editor glue module (lazy-loaded)
+public/style.css     Appearance (square design, light/dark switchable, print styles)
 public/vendor/       marked + CodeMirror 6 (vendored, offline, no CDN)
 test/smoke.js        Server tests (node test/smoke.js)
 test/render.js       Markdown renderer + XSS tests (node test/render.js)
+test/assets.js       Assets API tests (node test/assets.js)
+test/zip.js          ZIP writer tests (node test/zip.js)
 test/cm6-vendor.js   CM6 vendor integrity test (node test/cm6-vendor.js)
 test/app-lint.js     app.js lint for `$("#...")` bug (node test/app-lint.js)
 tools/fetch-cm6.mjs  Downloads and verifies CM6 vendor packages (node tools/fetch-cm6.mjs)
-public/style.css     Appearance (square design, light/dark switchable)
 Dockerfile
 docker-compose.yml
 data/                your pages (created on startup, mounted as a volume)
@@ -44,7 +47,7 @@ data/assets/         uploaded images
 
 ## Update
 
-`git pull`, then `docker compose up -d --build` in `mdwiki/`. A plain `docker compose restart` is NOT enough because `public/` is baked into the image.
+`git pull`, then `docker compose up -d --build` in `mdwiki/`. A plain `docker compose restart` is NOT enough because `public/` and `lib/` are baked into the image.
 
 ## Mobile layout
 
@@ -61,9 +64,10 @@ The mobile layout is read-only on purpose; edit on the desktop layout.
 
 Sessions are stored (as hashes) in `data/.sessions.json`, so a container restart does not log you out.
 
-## Backup
+## Backup and export
 
 - The account menu has "Download backup" (downloads `data/` as `.tar.gz`, without `.sessions.json`).
+- One page can be exported from the Actions panel: "Export Markdown (ZIP)" (the page plus the images and files it uses, with relative links) and "Export PDF" (opens the browser's print dialog with a print-friendly layout; choose "Save as PDF").
 - For automatic backups on the server use cron, for example this line (adjust the paths):
   `0 3 * * * tar czf /path/to/backups/own-wiki-$(date +\%F).tar.gz --exclude=".sessions.json*" -C /path/to/mdwiki/data .`
   Inside a crontab the `%` must be written as `\%`.
