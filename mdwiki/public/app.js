@@ -387,11 +387,11 @@ let headingSlugCounts = new Map();
 // Decode HTML entities produced by esc() (amp, lt, gt, quot, #39)
 function decodeHtmlEntities(str) {
   return str
-    .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
 }
 
 // Strip HTML tags from a string
@@ -598,11 +598,12 @@ const mdParser =
             let slug = slugifyHeading(plain);
             // Handle duplicate slugs within this md() call
             if (slug) {
-              const count = headingSlugCounts.get(slug) || 0;
+              const base = slug;
+              const count = headingSlugCounts.get(base) || 0;
               if (count > 0) {
-                slug = slug + "-" + count;
+                slug = base + "-" + count;
               }
-              headingSlugCounts.set(slug, count + 1);
+              headingSlugCounts.set(base, count + 1);
             }
             // Output heading with data-hid (escaped). Omit attribute if slug is empty.
             const hidAttr = slug ? ` data-hid="${esc(slug)}"` : "";
@@ -627,13 +628,8 @@ const mdParser =
           },
           image({ href, title, text }) {
             const t = title ? ` title="${esc(title)}"` : "";
-            // Parse Obsidian-style image size: ![Alt|WxH](url) or ![Alt|W](url)
-            // text is already escaped by marked, but we need the raw alt for parsing
-            // The text here is the parsed inline content, so we can't easily get raw alt.
-            // We'll handle this by checking if the alt text contains the size pattern.
-            // Since marked parses the alt as inline, we'll receive the rendered HTML.
-            // For simplicity, we'll check the text (which is the alt text after inline parsing).
-            const altText = this.parser.parseInline(tokens);
+            // text is the raw, unescaped alt text (Obsidian-style size: ![Alt|WxH](url))
+            const altText = text;
             const sizeMatch = altText.match(/^(.*?)\|(\d{1,4})(?:x(\d{1,4}))?\s*$/);
             if (sizeMatch) {
               const alt = sizeMatch[1].trim();

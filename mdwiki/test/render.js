@@ -81,19 +81,19 @@ ts('slugifyHeading: empty', () => {
 });
 
 // --- Heading tests (data-hid, duplicates, no id=) ---
-t('heading basic', '# Notes', ['data-hid="notes"'], ['id=']);
-t('heading duplicate', '# Notes\n## Notes\n### Notes', ['data-hid="notes"', 'data-hid="notes-1"', 'data-hid="notes-2"'], ['id=']);
+t('heading basic', '# Notes', ['data-hid="notes"'], [' id=']);
+t('heading duplicate', '# Notes\n## Notes\n### Notes', ['data-hid="notes"', 'data-hid="notes-1"', 'data-hid="notes-2"'], [' id=']);
 // Note: calling md() twice gives the same result (counter resets) - tested by running heading basic again
-t('heading counter resets', '# Notes', ['data-hid="notes"'], ['id=']);
-t('heading with markdown', '## **Bold** and `code`', ['data-hid="bold-and-code"'], ['id=']);
-t('heading Q&A', '## Q&A', ['data-hid="qa"'], ['id=']);
-t('heading xss', '# <script>alert(1)</script>', ['data-hid="scriptalert1script"', '\u0026lt;script\u0026gt;'], ['id=', '<script']);
+t('heading counter resets', '# Notes', ['data-hid="notes"'], [' id=']);
+t('heading with markdown', '## **Bold** and `code`', ['data-hid="bold-and-code"'], [' id=']);
+t('heading Q&A', '## Q&A', ['data-hid="qa"'], [' id=']);
+t('heading xss', '# <script>alert(1)</script>', ['data-hid="scriptalert1script"', '\u0026lt;script\u0026gt;'], [' id=', '<script']);
 
 // --- Link tests (anchor links, regular links) ---
 t('anchor link', '[x](#änderungstabelle)', ['data-anchor="änderungstabelle"'], ['target=', 'rel=']);
 t('anchor link encoded', '[x](#%C3%A4nderung)', ['data-anchor="änderung"'], ['target=', 'rel=']);
 t('regular link', '[x](https://example.com)', ['target="_blank"', 'rel="noopener"'], ['data-anchor']);
-t('anchor link xss', '[x](#" onmouseover="x())', ['data-anchor="\" onmouseover=\"x()"'], ['onmouseover=', 'target=', 'rel=']);
+t('anchor link xss', '[x](<#a"b onmouseover=x>)', ['data-anchor="a\u0026quot;b onmouseover=x'], ['" onmouseover=', 'target=', 'rel=']);
 
 // ---- wiki link tests (use the REAL resolveWikiLink from app.js) ----
 globalThis.index = new Map([
@@ -137,7 +137,7 @@ t('wiki data-p decoded','[[PageA]]',['data-p="Book1/PageA.md"'],['data-p="Book1%
 // --- Wiki link anchor tests ---
 globalThis.sel = 'Book1/PageA.md';
 // [[Page#Heading]] - page exists, heading anchor
-t('wiki anchor', '[[PageA#Introduction]]', ['data-p="Book1/PageA.md"', 'data-a="Introduction"', '>PageA > Introduction<'], ['wikilink-missing']);
+t('wiki anchor', '[[PageA#Introduction]]', ['data-p="Book1/PageA.md"', 'data-a="Introduction"', '>PageA \u0026gt; Introduction<'], ['wikilink-missing']);
 // [[Page#Heading|Label]] - with custom label
 t('wiki anchor label', '[[PageA#Introduction|Intro]]', ['data-p="Book1/PageA.md"', 'data-a="Introduction"', '>Intro<'], ['wikilink-missing']);
 // [[#Heading]] - current page
@@ -157,9 +157,9 @@ t('image size zero', '![Logo|0](/files/assets/a.png)', ['alt="Logo|0"'], ['width
 t('image size too large', '![Logo|99999](/files/assets/a.png)', ['alt="Logo|99999"'], ['width=', 'height=']);
 t('image size non-numeric', '![Logo|abc](/files/assets/a.png)', ['alt="Logo|abc"'], ['width=', 'height=']);
 t('image plain', '![a b](/files/assets/x.png)', ['alt="a b"', 'src="/files/assets/x.png"'], ['width=', 'height=', 'style=']);
-t('image xss in alt', '![a" onerror="x](/files/assets/a.png)', ['alt="a&quot; onerror=&quot;x"'], ['onerror=', 'width=', 'height=']);
+t('image xss in alt', '![a" onerror="x](/files/assets/a.png)', ['alt="a\u0026quot; onerror=\u0026quot;x"'], ['" onerror=', 'width=', 'height=']);
 // Table cell with pipe in alt - marked may not give unescaped alt
-t('image in table cell', '| ![a|300](/x.png) |\n|---|\n| cell |', [], []);
+t('image in table cell', '| ![a\\|300](/x.png) |\n|---|\n| cell |', ['alt="a"', 'width="300"'], []);
 
 console.log(fail?`\n${fail} FAILED`:'\nall passed');
 process.exit(fail?1:0);

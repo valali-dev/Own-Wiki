@@ -352,10 +352,10 @@ Three renderer extensions have been added to `md()` in `app.js`:
 - Validates: integers 1-4000 only; otherwise treats `|...` as literal alt text
 - Output: `<img alt="..." src="..." width="W" height="H" style="width:Wpx;max-width:100%;height:auto[;aspect-ratio:W/H]">`
 - Markdown stays valid in other viewers (the `|WxH` is in the alt text)
-- In GFM tables the author must write `\|`; if marked does not give unescaped alt in table cells, this is not hacked around (reported in tests).
+- In GFM tables the author must write `\|`; the table-cell case is now covered by a test in `test/render.js`.
 
 ### Test coverage
-- `test/render.js` covers: `slugifyHeading` (5 cases), heading `data-hid` + duplicates + reset, anchor links (data-anchor, no target, XSS), wiki link anchors (with/without label, current page, page with `#` in title, XSS, missing), image sizes (valid, invalid, XSS, table cell).
+- `test/render.js` covers: `slugifyHeading` (5 cases), heading `data-hid` + duplicates + reset, anchor links (data-anchor, no target, XSS), wiki link anchors (with/without label, current page, page with `#` in title, XSS, missing), image sizes (valid, invalid, XSS, table cell with `\|`).
 - **Untested in browser** (Node tests only): `scrollToAnchor`, click handlers for anchor/wiki-anchor links, image size rendering in browser.
 
 ## Important design decisions (please keep)
