@@ -367,6 +367,38 @@ function safeUrl(u) {
   return /^(https?:|mailto:|tel:|\/|#|\.{1,2}\/|[^:]*$)/i.test(u) ? u : "#";
 }
 
+// slugifyHeading: lowercase, trim, keep letters/numbers/underscore/dash/whitespace (unicode-aware),
+// collapse whitespace runs to single "-". Returns empty string for empty input.
+function slugifyHeading(text) {
+  if (!text) return "";
+  // Remove any char that is not a letter, number, whitespace, underscore, or dash
+  // \p{L} = any unicode letter, \p{N} = any unicode number
+  let slug = text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_\-]/gu, "")
+    .replace(/\s+/g, "-");
+  return slug;
+}
+
+// Module-level Map for heading slug counters within one md() call
+let headingSlugCounts = new Map();
+
+// Decode HTML entities produced by esc() (amp, lt, gt, quot, #39)
+function decodeHtmlEntities(str) {
+  return str
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+}
+
+// Strip HTML tags from a string
+function stripTags(html) {
+  return html.replace(/<[^>]*>/g, "");
+}
+
 // Wiki link resolver - injectable for testing (test/render.js sets a stub)
 // name: the page name or path from [[name]] or [[name|label]]
 // label: the label part (or name if no label)
@@ -444,6 +476,26 @@ function resolveWikiLink(name, label, currentPagePath) {
 // Make resolver globally accessible for the marked extension
 globalThis.resolveWikiLink = resolveWikiLink;
 
+// Make slugifyHeading globally accessible for tests
+globalThis.slugifyHeading = slugifyHeading;
+
+// scrollToAnchor: finds element with matching data-hid in root and scrolls to it
+// anchor is the decoded heading text (e.g. "changes" or "änderungstabelle")
+// Returns true if found and scrolled, false otherwise
+function scrollToAnchor(root, anchor) {
+  if (!root || !anchor) return false;
+  const targetSlug = slugifyHeading(anchor);
+  if (!targetSlug) return false;
+  const elements = root.querySelectorAll("[data-hid]");
+  for (const el of elements) {
+    if (el.dataset.hid === targetSlug) {
+      el.scrollIntoView({ block: "start" });
+      return true;
+    }
+  }
+  return false;
+}
+
 // Wiki link marked inline extension
 const wikiLinkExt = {
   name: "wikilink",
@@ -456,24 +508,76 @@ const wikiLinkExt = {
       const parts = content.split("|");
       const name = parts[0].trim();
       const label = (parts[1] || name).trim();
-      return { type: "wikilink", raw: match[0], name: name, label: label };
+      // Check if name contains "#" for anchor link
+      // We need to record whether a label was explicitly given
+      const hasLabel = parts.length > 1;
+      return { type: "wikilink", raw: match[0], name: name, label: label, hasLabel: hasLabel };
     }
   },
   renderer: (token) => {
     // currentPagePath is the page being rendered (globalThis.sel), or empty string
-    const resolved = globalThis.resolveWikiLink(token.name, token.label, globalThis.sel || "");
-    const safeName = esc(token.name);
-    const safeLabel = esc(token.label);
-    if (resolved.found) {
-      // href is already a #anchor, pass through safeUrl for consistency
-      const safeHref = esc(safeUrl(resolved.path));
-      // data-p must hold the DECODED raw path (go() looks it up in the index);
-      // the encoded form stays in href for the browser
-      const rawPath = resolved.path.startsWith("#") ? resolved.path.slice(1) : resolved.path;
-      const decodedPath = decodeURIComponent(rawPath);
-      return `<a href="${safeHref}" data-p="${esc(decodedPath)}">${safeLabel}</a>`;
+    const currentPagePath = globalThis.sel || "";
+    let name = token.name;
+    let label = token.label;
+    let hasLabel = token.hasLabel;
+    let heading = null;
+    let pagePart = name;
+
+    // Check if name contains "#" - split at first "#"
+    // But first, try to resolve the WHOLE name as a page (a page title may contain "#")
+    const resolvedWhole = globalThis.resolveWikiLink(name, label, currentPagePath);
+    if (!resolvedWhole.found && name.includes("#")) {
+      // Whole name not found and contains "#" - split at first "#"
+      const hashIndex = name.indexOf("#");
+      pagePart = name.slice(0, hashIndex);
+      heading = name.slice(hashIndex + 1);
+      // Empty page part = current page
+      if (!pagePart) {
+        pagePart = currentPagePath;
+      }
+      // If still no page part (no current page), treat as missing
+      if (!pagePart) {
+        const safeLabel = esc(label);
+        return `<span class="wikilink-missing" title="${esc(t("wikilink.missing", "Page not found"))}">${safeLabel}</span>`;
+      }
+      // Default label for anchor link without explicit label
+      if (!hasLabel) {
+        if (pagePart === currentPagePath) {
+          // [[#Heading]] on current page
+          label = heading;
+        } else {
+          // [[Page#Heading]] - get page name from path
+          const pageName = pagePart.split("/").pop().replace(/\.md$/, "");
+          label = pageName + " > " + heading;
+        }
+      }
+      // Resolve the page part
+      const resolved = globalThis.resolveWikiLink(pagePart, label, currentPagePath);
+      const safeLabel = esc(label);
+      if (resolved.found) {
+        // Found: render anchor link with data-p (decoded path) and data-a (escaped heading text)
+        const safeHref = esc(safeUrl(resolved.path));
+        const rawPath = resolved.path.startsWith("#") ? resolved.path.slice(1) : resolved.path;
+        const decodedPath = decodeURIComponent(rawPath);
+        const safeHeading = esc(heading);
+        return `<a href="${safeHref}" data-p="${esc(decodedPath)}" data-a="${safeHeading}">${safeLabel}</a>`;
+      } else {
+        // Page not found
+        return `<span class="wikilink-missing" title="${esc(t("wikilink.missing", "Page not found"))}">${safeLabel}</span>`;
+      }
     } else {
-      return `<span class="wikilink-missing" title="${esc(t("wikilink.missing", "Page not found"))}">${safeLabel}</span>`;
+      // No "#" in name, or whole name resolved as page - use original logic
+      const resolved = resolvedWhole;
+      const safeName = esc(name);
+      const safeLabel = esc(label);
+      if (resolved.found) {
+        const safeHref = esc(safeUrl(resolved.path));
+        const rawPath = resolved.path.startsWith("#") ? resolved.path.slice(1) : resolved.path;
+        const decodedPath = decodeURIComponent(rawPath);
+        return `<a href="${safeHref}" data-p="${esc(decodedPath)}">${safeLabel}</a>`;
+      } else {
+        return `<span class="wikilink-missing" title="${esc(t("wikilink.missing", "Page not found"))}">${safeLabel}</span>`;
+      }
     }
   },
 };
@@ -487,19 +591,75 @@ const mdParser =
           html({ text, block }) {
             return block ? `<p>${esc(text.trim())}</p>\n` : esc(text);
           },
+          heading({ tokens, depth }) {
+            const html = this.parser.parseInline(tokens);
+            // Get plain text for slug: strip tags and decode HTML entities from esc()
+            const plain = decodeHtmlEntities(stripTags(html));
+            let slug = slugifyHeading(plain);
+            // Handle duplicate slugs within this md() call
+            if (slug) {
+              const count = headingSlugCounts.get(slug) || 0;
+              if (count > 0) {
+                slug = slug + "-" + count;
+              }
+              headingSlugCounts.set(slug, count + 1);
+            }
+            // Output heading with data-hid (escaped). Omit attribute if slug is empty.
+            const hidAttr = slug ? ` data-hid="${esc(slug)}"` : "";
+            return `<h${depth}${hidAttr}>${html}</h${depth}>`;
+          },
           link({ href, title, tokens }) {
+            // In-page anchor links: #anchor - no target="_blank", no rel, add data-anchor
+            if (href.startsWith("#")) {
+              let decoded;
+              try {
+                decoded = decodeURIComponent(href.slice(1));
+              } catch (e) {
+                decoded = href.slice(1);
+              }
+              const safeHref = esc(safeUrl(href));
+              const safeAnchor = esc(decoded);
+              return `<a href="${safeHref}" data-anchor="${safeAnchor}">${this.parser.parseInline(tokens)}</a>`;
+            }
+            // All other links: target="_blank" and rel="noopener"
             const t = title ? ` title="${esc(title)}"` : "";
             return `<a href="${esc(safeUrl(href))}"${t} target="_blank" rel="noopener">${this.parser.parseInline(tokens)}</a>`;
           },
           image({ href, title, text }) {
             const t = title ? ` title="${esc(title)}"` : "";
-            return `<img alt="${esc(text)}" src="${esc(safeUrl(href))}"${t}>`;
+            // Parse Obsidian-style image size: ![Alt|WxH](url) or ![Alt|W](url)
+            // text is already escaped by marked, but we need the raw alt for parsing
+            // The text here is the parsed inline content, so we can't easily get raw alt.
+            // We'll handle this by checking if the alt text contains the size pattern.
+            // Since marked parses the alt as inline, we'll receive the rendered HTML.
+            // For simplicity, we'll check the text (which is the alt text after inline parsing).
+            const altText = this.parser.parseInline(tokens);
+            const sizeMatch = altText.match(/^(.*?)\|(\d{1,4})(?:x(\d{1,4}))?\s*$/);
+            if (sizeMatch) {
+              const alt = sizeMatch[1].trim();
+              const w = parseInt(sizeMatch[2], 10);
+              const h = sizeMatch[3] ? parseInt(sizeMatch[3], 10) : null;
+              // Validate: integers 1-4000
+              if (w >= 1 && w <= 4000 && (!h || (h >= 1 && h <= 4000))) {
+                let style = `width:${w}px;max-width:100%;height:auto`;
+                if (h) {
+                  style += `;aspect-ratio:${w} / ${h}`;
+                }
+                const widthAttr = ` width="${w}"`;
+                const heightAttr = h ? ` height="${h}"` : "";
+                return `<img alt="${esc(alt)}" src="${esc(safeUrl(href))}"${t}${widthAttr}${heightAttr} style="${style}">`;
+              }
+            }
+            // No valid size pattern - render normally
+            return `<img alt="${esc(altText)}" src="${esc(safeUrl(href))}"${t}>`;
           },
         },
       })
     : null;
 function md(src) {
   src = String(src).replace(/\r/g, "");
+  // Reset heading slug counters for each md() call
+  headingSlugCounts = new Map();
   // If the library failed to load, show the text as-is instead of breaking the page.
   if (!mdParser) return `<pre>${esc(src)}</pre>`;
   return mdParser.parse(src);
@@ -684,7 +844,7 @@ async function leaveEditor() {
   $("view").hidden = false;
   return true;
 }
-async function go(path) {
+async function go(path, anchor) {
   if (!(await leaveEditor())) return;
   $("search").value = "";
   const n = index.get(path);
@@ -693,7 +853,22 @@ async function go(path) {
     // Expand the tree to the target BEFORE rendering so the nav is correct on first paint
     ensurePathExpanded(path);
     if (n.type === "page") {
+      // If anchor is set and we're already on this page, just scroll
+      if (anchor && path === sel) {
+        await showPage(n); // ensure page is rendered (though it should already be)
+        const root = $("view").querySelector(".md-body");
+        if (root) {
+          scrollToAnchor(root, anchor);
+        }
+        return;
+      }
       await showPage(n);
+      if (anchor) {
+        const root = $("view").querySelector(".md-body");
+        if (root) {
+          scrollToAnchor(root, anchor);
+        }
+      }
     } else {
       showFolder(n);
     }
@@ -1121,6 +1296,23 @@ function renderActions() {
 }
 for (const id of ["view", "crumbs", "tree"])
   $(id).addEventListener("click", (e) => {
+    // Handle anchor links: <a data-anchor> - scroll within .md-body, no navigation
+    const anchorLink = e.target.closest("a[data-anchor]");
+    if (anchorLink) {
+      e.preventDefault();
+      const root = anchorLink.closest(".md-body");
+      if (root) {
+        scrollToAnchor(root, anchorLink.dataset.anchor);
+      }
+      return;
+    }
+    // Handle wiki links with anchor: <a data-p data-a> - navigate to page then scroll to heading
+    const wikiAnchorLink = e.target.closest("a[data-p][data-a]");
+    if (wikiAnchorLink) {
+      e.preventDefault();
+      go(wikiAnchorLink.dataset.p, wikiAnchorLink.dataset.a);
+      return;
+    }
     // Handle toggle button clicks (expand/collapse folders)
     const toggleBtn = e.target.closest("[data-toggle]");
     if (toggleBtn) {
@@ -1141,7 +1333,17 @@ for (const id of ["view", "crumbs", "tree"])
     if (c) go(c.dataset.p);
   });
 // Preview area: prevent navigation on wiki links so unsaved edits are not lost
+// Also handle anchor links: scroll inside preview, no navigation
 $("preview").addEventListener("click", (e) => {
+  const anchorLink = e.target.closest("a[data-anchor]");
+  if (anchorLink) {
+    e.preventDefault();
+    const root = $("preview");
+    if (root) {
+      scrollToAnchor(root, anchorLink.dataset.anchor);
+    }
+    return;
+  }
   const a = e.target.closest("a[data-p]");
   if (a) e.preventDefault();
 });

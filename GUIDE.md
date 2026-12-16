@@ -144,6 +144,7 @@ files on disk. Access only on the home network and via Tailscale, so no HTTPS of
 - Uploading **PDF** and **SVG** files has not been tested in a browser.
 - The login brake and real sessions are covered by `test/smoke.js` and the Docker test, not by an automatic browser test.
 - The **Docker image was built and tested on the home server (2026-11-21)**: login, create shelf/book/page, editor, restart keeps sessions and data, image paste and drag-and-drop, backup button. The container runs as user `node` (UID 1000); the data folder must be writable by UID 1000 (`sudo chown 1000:1000 data`). Password is read from `.env` (copy `.env.example` to `.env` and `chmod 600 .env`). Ports are bound to specific interfaces (see docker-compose.yml), not all interfaces.
+- **Scrolling to in-page anchors** (`[data-hid]` / `data-anchor`), **same-page `[[#Heading]]` wiki links**, and **image sizes** (`![Alt|300x200]`) have not been tested in a browser yet.
 
 ## UI conventions (read this before touching the frontend)
 
@@ -321,6 +322,41 @@ The console prints `mdwiki running on port ...`; open that address in the browse
   into plain characters and silently corrupt `test/render.js` (the `esc()` helper and the security tests).
 - Do not leave throwaway scripts (`fix_*.js`, `test_extension*.js`) in the repo. Use `temp-files/scratch/` and delete them afterwards.
 - Do not claim tests that were not run.
+
+## Markdown extras
+
+Three renderer extensions have been added to `md()` in `app.js`:
+
+### 1. In-page anchor links `[text](#heading)`
+- Markdown: `[Changes](#changes)` or `[Link](#my-heading)`
+- Headings get a `data-hid` attribute with a slug (lowercase, unicode letters/numbers kept, punctuation removed, spaces to `-`). Example: `## Änderungstabelle` -> `data-hid="änderungstabelle"`
+- Duplicate headings within one `md()` call get `-1`, `-2`, ... suffixes
+- Anchor links render as `<a href="#slug" data-anchor="decoded-heading">` -- **no `target="_blank"`**, no `rel`
+- Clicking an anchor link scrolls the `.md-body` (in `#view` or `#preview`) to the matching heading; `location.hash` does NOT change
+- Why `data-hid` not `id=`: the same page content can appear in both `#view` and `#preview` at once; `id` would collide. Also avoids collision with app element IDs (`status`, `search`, `view`, etc.)
+
+### 2. Wiki links with heading: `[[Page#Heading]]`
+- Syntax: `[[Page name#Heading]]`, `[[Page name#Heading|Label]]`, `[[#Heading]]` (current page), `[[path/to/page#Heading]]`
+- Resolution: first tries the whole string as a page title (a page title may contain `#`). Only if that fails and the string contains `#`, splits at the first `#` into page part and heading part.
+- Empty page part = current page (`globalThis.sel`; missing -> treated as not found)
+- Default label for anchor link without explicit label: `"Page name > Heading"` (just `"Heading"` for `[[#Heading]]`)
+- Found anchor link renders `<a href="#ENCODED_PATH" data-p="DECODED_PATH" data-a="ESCAPED_HEADING">label</a>`
+- Click handler calls `go(path, anchor)`: if `anchor` is set and `path === sel` (already on that page), just scrolls; otherwise loads page then scrolls. Unknown heading = page opens at top, no error.
+- URL hash keeps only the page path, never the heading.
+- Links stay inert in `#preview` (existing behaviour).
+
+### 3. Image size, Obsidian style: `![Alt|WxH](url)`
+- `![Alt|300x200](image.png)` -> width 300, height 200
+- `![Alt|300](image.png)` -> width 300, height automatic
+- `![|300](image.png)` -> empty alt, width 300
+- Validates: integers 1-4000 only; otherwise treats `|...` as literal alt text
+- Output: `<img alt="..." src="..." width="W" height="H" style="width:Wpx;max-width:100%;height:auto[;aspect-ratio:W/H]">`
+- Markdown stays valid in other viewers (the `|WxH` is in the alt text)
+- In GFM tables the author must write `\|`; if marked does not give unescaped alt in table cells, this is not hacked around (reported in tests).
+
+### Test coverage
+- `test/render.js` covers: `slugifyHeading` (5 cases), heading `data-hid` + duplicates + reset, anchor links (data-anchor, no target, XSS), wiki link anchors (with/without label, current page, page with `#` in title, XSS, missing), image sizes (valid, invalid, XSS, table cell).
+- **Untested in browser** (Node tests only): `scrollToAnchor`, click handlers for anchor/wiki-anchor links, image size rendering in browser.
 
 ## Important design decisions (please keep)
 

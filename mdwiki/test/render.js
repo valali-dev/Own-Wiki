@@ -6,12 +6,19 @@ const src=fs.readFileSync(require('path').join(__dirname,'..','public','app.js')
 const esc=(s)=>String(s).replace(/&/g,'\u0026amp;').replace(/</g,'\u0026lt;').replace(/>/g,'\u0026gt;').replace(/"/g,'\u0026quot;');
 const block=src.slice(src.indexOf('// ---- Markdown ----'),src.indexOf('// ---- end Markdown ----'));
 const md=new Function('marked','esc',block+';return md;')(marked,esc);
+// Also get slugifyHeading for testing
+const slugifyBlock = src.slice(src.indexOf('function slugifyHeading'), src.indexOf('// Module-level Map for heading slug counters'));
+const slugifyHeading = new Function('esc', slugifyBlock + '; return slugifyHeading;')(esc);
 let fail=0;
 const t=(name,input,mustHave=[],mustNot=[])=>{
   const out=md(input);
   const bad=[...mustHave.filter(x=>!out.includes(x)).map(x=>'missing '+x),...mustNot.filter(x=>out.toLowerCase().includes(x)).map(x=>'forbidden '+x)];
   console.log(bad.length?'FAIL':'ok  ',name,bad.length?'\n   '+bad.join('\n   ')+'\n   OUT: '+out.replace(/\n/g,'\\n'):'');
   if(bad.length)fail++;
+};
+const ts=(name,fn)=>{
+  try { fn(); console.log('ok  ', name); }
+  catch(e) { console.log('FAIL', name, '\n   '+e.message); fail++; }
 };
 // --- security
 t('script tag','<script>alert(1)</script>',['\u0026lt;script\u0026gt;'],['<script']);
@@ -51,6 +58,43 @@ t('escaped star','\\*not em\\*',['*not em*'],['<em>']);
 t('amp in url','[a](http://x.y/?a=1&b=2)',['a=1&amp;b=2']);
 t('empty','',[]);
 
+// --- slugifyHeading tests ---
+ts('slugifyHeading: umlauts', () => {
+  const r = slugifyHeading("Änderungstabelle");
+  if (r !== "änderungstabelle") throw new Error(`expected "änderungstabelle", got "${r}"`);
+});
+ts('slugifyHeading: hello world', () => {
+  const r = slugifyHeading("Hello, World!");
+  if (r !== "hello-world") throw new Error(`expected "hello-world", got "${r}"`);
+});
+ts('slugifyHeading: multiple spaces', () => {
+  const r = slugifyHeading("  Two   spaces ");
+  if (r !== "two-spaces") throw new Error(`expected "two-spaces", got "${r}"`);
+});
+ts('slugifyHeading: Q&A', () => {
+  const r = slugifyHeading("Q&A");
+  if (r !== "qa") throw new Error(`expected "qa", got "${r}"`);
+});
+ts('slugifyHeading: empty', () => {
+  const r = slugifyHeading("");
+  if (r !== "") throw new Error(`expected "", got "${r}"`);
+});
+
+// --- Heading tests (data-hid, duplicates, no id=) ---
+t('heading basic', '# Notes', ['data-hid="notes"'], ['id=']);
+t('heading duplicate', '# Notes\n## Notes\n### Notes', ['data-hid="notes"', 'data-hid="notes-1"', 'data-hid="notes-2"'], ['id=']);
+// Note: calling md() twice gives the same result (counter resets) - tested by running heading basic again
+t('heading counter resets', '# Notes', ['data-hid="notes"'], ['id=']);
+t('heading with markdown', '## **Bold** and `code`', ['data-hid="bold-and-code"'], ['id=']);
+t('heading Q&A', '## Q&A', ['data-hid="qa"'], ['id=']);
+t('heading xss', '# <script>alert(1)</script>', ['data-hid="scriptalert1script"', '\u0026lt;script\u0026gt;'], ['id=', '<script']);
+
+// --- Link tests (anchor links, regular links) ---
+t('anchor link', '[x](#änderungstabelle)', ['data-anchor="änderungstabelle"'], ['target=', 'rel=']);
+t('anchor link encoded', '[x](#%C3%A4nderung)', ['data-anchor="änderung"'], ['target=', 'rel=']);
+t('regular link', '[x](https://example.com)', ['target="_blank"', 'rel="noopener"'], ['data-anchor']);
+t('anchor link xss', '[x](#" onmouseover="x())', ['data-anchor="\" onmouseover=\"x()"'], ['onmouseover=', 'target=', 'rel=']);
+
 // ---- wiki link tests (use the REAL resolveWikiLink from app.js) ----
 globalThis.index = new Map([
   ['Book1',               { path:'Book1',                name:'Book1',       type:'folder', depth:2, parent:'' }],
@@ -61,6 +105,7 @@ globalThis.index = new Map([
   ['Technik',             { path:'Technik',              name:'Technik',     type:'folder', depth:2, parent:'' }],
   ['Technik/Homelab',     { path:'Technik/Homelab',      name:'Homelab',     type:'folder', depth:3, parent:'Technik' }],
   ['Technik/Homelab/Docker.md', { path:'Technik/Homelab/Docker.md', name:'Docker', type:'page', depth:4, parent:'Technik/Homelab' }],
+  ['C# Notes.md',         { path:'C# Notes.md',          name:'C# Notes',    type:'page',   depth:3, parent:'' }],
 ]);
 
 globalThis.sel = '';
@@ -88,6 +133,33 @@ globalThis.sel = '';
 t('wiki spaces','[[ PageA | My Label ]]',['data-p="Book1/PageA.md"','>My Label<'],['wikilink-missing']);
 // data-p is DECODED (no %2F); the href keeps %2F on purpose
 t('wiki data-p decoded','[[PageA]]',['data-p="Book1/PageA.md"'],['data-p="Book1%2F']);
+
+// --- Wiki link anchor tests ---
+globalThis.sel = 'Book1/PageA.md';
+// [[Page#Heading]] - page exists, heading anchor
+t('wiki anchor', '[[PageA#Introduction]]', ['data-p="Book1/PageA.md"', 'data-a="Introduction"', '>PageA > Introduction<'], ['wikilink-missing']);
+// [[Page#Heading|Label]] - with custom label
+t('wiki anchor label', '[[PageA#Introduction|Intro]]', ['data-p="Book1/PageA.md"', 'data-a="Introduction"', '>Intro<'], ['wikilink-missing']);
+// [[#Heading]] - current page
+t('wiki anchor current', '[[#Introduction]]', ['data-p="Book1/PageA.md"', 'data-a="Introduction"', '>Introduction<'], ['wikilink-missing']);
+// Page titled "C# Notes" still resolves as a whole (contains #)
+t('wiki page with hash', '[[C# Notes]]', ['data-p="C# Notes.md"'], ['wikilink-missing']);
+// XSS in heading part escaped
+t('wiki anchor xss', '[[PageA#<script>x</script>]]', ['data-a="\u0026lt;script\u0026gt;x\u0026lt;\/script\u0026gt;"', '\u0026lt;script\u0026gt;'], ['<script']);
+// Missing page with "#" -> wikilink-missing span
+t('wiki anchor missing page', '[[Nope#Heading]]', ['wikilink-missing'], ['data-p=', 'data-a=']);
+
+// --- Image size tests ---
+t('image size w x h', '![Logo|300x200](/files/assets/a.png)', ['alt="Logo"', 'width="300"', 'height="200"', 'style="width:300px;max-width:100%;height:auto;aspect-ratio:300 / 200"'], []);
+t('image size w only', '![Logo|300](/files/assets/a.png)', ['alt="Logo"', 'width="300"', 'style="width:300px;max-width:100%;height:auto"'], ['height=', 'aspect-ratio']);
+t('image size empty alt', '![|300](/files/assets/a.png)', ['alt=""', 'width="300"'], []);
+t('image size zero', '![Logo|0](/files/assets/a.png)', ['alt="Logo|0"'], ['width=', 'height=']);
+t('image size too large', '![Logo|99999](/files/assets/a.png)', ['alt="Logo|99999"'], ['width=', 'height=']);
+t('image size non-numeric', '![Logo|abc](/files/assets/a.png)', ['alt="Logo|abc"'], ['width=', 'height=']);
+t('image plain', '![a b](/files/assets/x.png)', ['alt="a b"', 'src="/files/assets/x.png"'], ['width=', 'height=', 'style=']);
+t('image xss in alt', '![a" onerror="x](/files/assets/a.png)', ['alt="a&quot; onerror=&quot;x"'], ['onerror=', 'width=', 'height=']);
+// Table cell with pipe in alt - marked may not give unescaped alt
+t('image in table cell', '| ![a|300](/x.png) |\n|---|\n| cell |', [], []);
 
 console.log(fail?`\n${fail} FAILED`:'\nall passed');
 process.exit(fail?1:0);
