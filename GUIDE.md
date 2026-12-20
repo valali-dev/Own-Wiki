@@ -12,6 +12,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Page export (2026-12-16): ZIP with the page and its files, and PDF through the browser print dialog (see section 8).
 - Quick access (2026-12-20): pins (button next to the search bar), own "Last used" box below the shelves box on the home screen,
   quick search on **Alt+K**, back button in the empty area above the page box, far left next to the side panel (see section 14).
+- New name **Grimoire** with its own logo (2026-12-21, see section 12 "Name, logo and favicon"); the Empire theme keeps the Imperial emblem.
 - Package 2 (2026-12-20): **all shortcuts use Alt, not Ctrl** (Alt+S, Alt+B, Alt+I, Alt+L, Alt+K), the Save button saves and closes the editor
   (Alt+S saves and stays), loading indicator for every request, icons in the Actions panel, log-in lasts 1 day, Empire texts switch at once (see section 15).
 - Backup download (`tar.gz` of `data/`, includes `pins.json`) and a nightly cron backup on the server (the script is NOT part of the repo).
@@ -364,9 +365,15 @@ The Assets view (`showAssets()` / `renderAssets()` in `app.js`, reached through 
 - `registerAssetClickHandlers()` is guarded by a flag (`window.__assetClickHandlersRegistered`) so it only registers once, like `registerEditorFileEvents()`.
 - `showAssets()` calls `chrome(t("assets.title", "Assets"))` so the breadcrumbs end with "Assets".
 
-### Favicon
+### Name, logo and favicon (updated 2026-12-21)
 
-`img/empire-logo.svg` is white on transparent, so it is invisible on a light tab bar. `img/favicon.svg` is a copy of it with a black background rect (`<rect width="2048" height="2035" fill="#000000"/>`, same size as the viewBox) inserted directly after the opening `<svg ...>` tag; `img/empire-logo.svg` itself is unchanged. `index.html` points `<link rel="icon">` at `img/favicon.svg`.
+- The wiki is called **Grimoire** in every theme (browser tab, top bar, login, home heading, `logo.title` also in `EMPIRE_TEXT`). The repo and the folder `mdwiki/` keep their names.
+- `img/grimoire-logo.svg`: white open book on transparent; the fangs ("Pretty fangs" by Lorc, game-icons.net, CC BY 3.0, credit in README.md) and the text lines are cut out with an SVG mask.
+  It is NOT used as `<img>`: `.logo-mark` in `style.css` uses it as a CSS `mask`, so the logo takes the text colour (`currentColor`): white in the top bar, `--accent` on the login (`.logo-mark.logo-big`).
+- `img/grimoire-favicon.svg`: the same logo on a black square (visible on light and dark tab bars). `index.html` has `<link rel="icon" id="favicon">`.
+- **Empire theme keeps its own emblem**: the top bar shows `img/empire-logo.svg` and hides `.logo-mark` and `.logo-title`, and `applyTheme()` switches the favicon to `img/favicon.svg`
+  (`img/empire-logo.svg` with a black background rect). Leaving the Empire switches it back.
+- On mobile only the logo is shown, not the title (`#logo .logo-title` is hidden below 760 px).
 
 ## 13. Tests: how to run them and rules for helpers
 

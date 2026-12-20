@@ -3,14 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Own Wiki</title>
+<title>Grimoire</title>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')||'dark'}catch(e){}</script>
 <link rel="stylesheet" href="style.css">
-<link rel="icon" type="image/svg+xml" href="img/favicon.svg">
+<link rel="icon" type="image/svg+xml" href="img/grimoire-favicon.svg" id="favicon">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-logo" viewBox="0 0 24 24"><path fill="currentColor" d="M5 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1zm1 2v14h11V5H6zm2 2h7v2H8V7z"/></symbol>
   <symbol id="i-shelf" viewBox="0 0 24 24"><path fill="currentColor" d="M3 3h2v18H3zM19 3h2v18h-2zM7 5h2v14H7zm4 2h2v12h-2zm4-1h2v13h-2z"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path fill="currentColor" d="M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1zm1 2v12.2A2 2 0 0 1 7 17h10V5H6z"/></symbol>
   <symbol id="i-chapter" viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h16v4H4zm0 6h16v4H4zm0 6h16v4H4z"/></symbol>
@@ -32,8 +31,8 @@
 
 <div id="login" hidden>
   <form id="loginForm">
-    <svg class="logo-big"><use href="#i-logo"/></svg>
-    <h1>Own Wiki</h1>
+    <span class="logo-mark logo-big" aria-hidden="true"></span>
+    <h1>Grimoire</h1>
     <input id="pw" type="password" placeholder="Password" autofocus autocomplete="current-password" data-t="pw.placeholder">
     <button class="primary" data-t="login.submit">Log in</button>
     <p id="loginErr"></p>
@@ -42,7 +41,7 @@
 
 <div id="app" hidden>
   <header id="top">
-    <a id="logo" href="#" title="Home"><img class="logo-empire" src="img/empire-logo.svg" alt=""><svg><use href="#i-logo"/></svg><span data-t="logo.title">Own Wiki</span></a>
+    <a id="logo" href="#" title="Home"><img class="logo-empire" src="img/empire-logo.svg" alt=""><span class="logo-mark" aria-hidden="true"></span><span class="logo-title" data-t="logo.title">Grimoire</span></a>
     <div id="searchWrap">
       <svg><use href="#i-search"/></svg>
       <input id="search" placeholder="Search…" autocomplete="off" data-t="search.placeholder">

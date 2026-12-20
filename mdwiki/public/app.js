@@ -86,7 +86,7 @@ const EMPIRE_TEXT = {
   // Auth state
   "auth.denied": "Access denied",
   // Navigation
-  "logo.title": "Own Wiki",
+  "logo.title": "Grimoire",
   "nav.shelves": "Shelves",
   "nav.books": "Books",
   "nav.chapters": "Chapters",
@@ -854,6 +854,9 @@ function applyTheme(theme) {
   // Set the theme FIRST: t() below only returns Empire texts when data-theme is already "empire"
   // (before 2026-12-20 the static texts only switched after a reload).
   document.documentElement.dataset.theme = theme;
+  // Favicon: the Grimoire book everywhere, the Imperial emblem in the Empire theme
+  const fav = document.getElementById("favicon");
+  if (fav) fav.href = isEmpire ? "img/favicon.svg" : "img/grimoire-favicon.svg";
 
   if (!isEmpire && staticTranslated) {
     // Leaving empire: restore original texts
@@ -1032,7 +1035,7 @@ function showHome() {
   sel = "";
   const top = tree;
   setView(
-    title("shelf", "Own Wiki") +
+    title("shelf", "Grimoire") +
       (top.length
         ? cards(top)
         : `<p class="muted">${esc(t("empty.nothingHere", 'Nothing here yet. Use “New shelf” on the right to start.'))}</p>`),

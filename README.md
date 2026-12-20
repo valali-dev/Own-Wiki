@@ -1,6 +1,6 @@
-# mdwiki
+# Grimoire
 
-Single-user wiki for Markdown. One password, no database: all pages are plain `.md` files in a folder.
+Single-user wiki for Markdown (the code lives in the folder `mdwiki/`). One password, no database: all pages are plain `.md` files in a folder.
 Backup and export = copy the `data/` folder.
 
 Looks like a small book shelf: **Shelves → Books → Chapters → Pages**, with a flat, square design
@@ -72,5 +72,12 @@ Sessions are stored (as hashes) in `data/.sessions.json`, so a container restart
   `0 3 * * * tar czf /path/to/backups/own-wiki-$(date +\%F).tar.gz --exclude=".sessions.json*" -C /path/to/mdwiki/data .`
   Inside a crontab the `%` must be written as `\%`.
 - Old backups should be deleted regularly, for example with `find /path/to/backups -name "own-wiki-*.tar.gz" -mtime +14 -delete`.
+
+## Credits
+
+- Logo: the open book is an own drawing; the fangs on its left page are the "Pretty fangs" icon by
+  [Lorc](https://lorcblog.blogspot.com/), from [game-icons.net](https://game-icons.net), licensed under
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Files: `public/img/grimoire-logo.svg`, `public/img/grimoire-favicon.svg`.
+- Markdown renderer: marked (`public/vendor/marked.LICENSE`); editor: CodeMirror 6 (`public/vendor/cm6/LICENSES/`).
 
 Continue with **GUIDE.md**.

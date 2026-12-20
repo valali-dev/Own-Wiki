@@ -89,6 +89,10 @@ function startServer() {
     r = await api('GET', '/img/favicon.svg');
     ok(r.status === 200, 'favicon.svg answers 200');
     ok(Buffer.isBuffer(r.data) && r.data.toString('utf8').includes('<rect'), 'favicon.svg contains a <rect background');
+    r = await api('GET', '/img/grimoire-logo.svg');
+    ok(r.status === 200 && r.data.toString('utf8').includes('mask'), 'grimoire-logo.svg answers 200');
+    r = await api('GET', '/img/grimoire-favicon.svg');
+    ok(r.status === 200 && r.data.toString('utf8').includes('fill="#000000"'), 'grimoire-favicon.svg has a black background');
 
   } catch (e) { fails++; console.error('TEST CRASHED', e); }
   await new Promise(r => { srv.once('exit', r); srv.kill(); });

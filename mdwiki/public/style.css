@@ -27,7 +27,7 @@ a { color: var(--accent); }
 #login { height: 100%; display: grid; place-items: center; }
 #loginForm { display: grid; gap: 10px; width: 280px; justify-items: stretch; background: var(--panel); padding: 28px; border-radius: 10px; border: 1px solid var(--line); }
 #loginForm h1 { margin: 0; text-align: center; font-size: 22px; }
-.logo-big { width: 44px; height: 44px; margin: 0 auto; color: var(--accent); }
+.logo-mark.logo-big { width: 64px; height: 64px; margin: 0 auto; color: var(--accent); }
 #loginErr { color: var(--danger); min-height: 1.2em; margin: 0; }
 
 /* app shell */
@@ -43,7 +43,9 @@ body.busy, body.busy button { cursor: progress; }
 #top button { background: transparent; border: 0; color: #fff; }
 #top button:hover { background: rgba(255,255,255,.14) !important; }
 #logo { display: flex; align-items: center; gap: 8px; color: #fff; text-decoration: none; font-weight: 700; font-size: 17px; }
-#logo svg { width: 26px; height: 26px; }
+/* Grimoire logo: the SVG is used as a mask, so it takes the text colour (white in the top bar, accent on the login) */
+.logo-mark { display: inline-block; width: 32px; height: 32px; flex: none; background: currentColor;
+  -webkit-mask: url(img/grimoire-logo.svg) center / contain no-repeat; mask: url(img/grimoire-logo.svg) center / contain no-repeat; }
 #searchWrap { position: relative; flex: 1; max-width: 420px; margin: 0 0 0 12px; }
 /* Pins: button right next to the search bar, the auto margin pushes the top nav to the right */
 #pinsWrap { position: relative; margin-right: auto; }
@@ -199,7 +201,7 @@ aside { overflow: auto; padding: 14px 12px; }
 @media (max-width: 1050px) { #layout { grid-template-columns: 240px minmax(0,1fr); } #actSide { display: none; } }
 @media (max-width: 760px) {
   #layout { grid-template-columns: 1fr; } #navSide { display: none; }
-  #topnav span, #logo span { display: none; } #view { margin: 0; border-radius: 0; padding: 18px; }
+  #topnav span, #logo .logo-title { display: none; } #view { margin: 0; border-radius: 0; padding: 18px; }
   #viewBar { margin: 8px 0 0; padding: 0 8px; } #recentBox { margin: 12px 0 0; padding: 18px; }
 }
 
@@ -249,7 +251,7 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 /* ===== Hidden "empire" theme (activated via search) ===== */
 .logo-empire { display: none; }
 [data-theme="empire"] #logo .logo-empire { display: block; width: 34px; height: 34px; }
-[data-theme="empire"] #logo svg:not(.logo-empire), [data-theme="empire"] #logo span { display: none; }
+[data-theme="empire"] #logo .logo-mark, [data-theme="empire"] #logo .logo-title { display: none; }
 [data-theme="empire"] {
   --bg:#000000; --panel:#0d1014; --fg:#ffffff; --muted:#929698; --line:#3c3f41; --hover:#161c22;
   --accent:#bc1e22; --accent-fg:#ffffff; --head:#000000; --head-text:#ffffff; --danger:#d36d6f; --code:#000000;
