@@ -192,17 +192,23 @@ aside { overflow: auto; padding: 14px 12px; }
 @media (max-width: 760px) {
   #layout { grid-template-columns: 1fr; } #navSide { display: none; }
   #topnav span, #logo span { display: none; } #view { margin: 0; border-radius: 0; padding: 18px; }
+  #viewBar { margin: 8px 0 0; padding: 0 8px; } #recentBox { margin: 12px 0 0; padding: 18px; }
 }
 
 /* views */
 #view > h1.vh { margin: 0 0 4px; font-size: 28px; display: flex; gap: 10px; align-items: center; }
 #view > h1.vh svg { width: 28px; height: 28px; }
-/* Last used: one box below the shelves on the home screen */
-.recent-box { margin-top: 22px; border: 1px solid var(--line); border-left: 4px solid var(--c-page); background: var(--bg); padding: 8px; display: grid; gap: 2px; }
-.recent-box .side-title { margin: 2px 8px 6px; }
+/* Last used: own box below the shelves box on the home screen (same look as #view) */
+#recentBox { max-width: 920px; width: 100%; margin: 0 auto 20px; padding: 22px 34px 24px; background: var(--panel); border: 1px solid var(--line); }
+#recentBox > h2.vh { margin: 0 0 10px; font-size: 20px; display: flex; gap: 10px; align-items: center; }
+#recentBox > h2.vh svg { width: 22px; height: 22px; color: var(--c-page); }
+.recent-list { display: grid; gap: 2px; }
 .recent-path:empty { display: none; }
-/* Back button: top left of a page */
-.back-btn { display: inline-flex; align-items: center; padding: 4px 8px; margin: -12px 0 12px -16px; }
+/* Back button: in the empty area above the page box, top left */
+#viewBar { margin: 12px 0 0; padding: 0 14px; flex: none; } /* full width: the arrow sits at the far left, next to the side panel */
+#viewBar:not([hidden]) + #view { margin-top: 8px; }
+#content:has(#view[hidden]) #viewBar { display: none; }
+.back-btn { display: inline-flex; align-items: center; padding: 4px 10px; background: var(--panel); }
 /* Quick search (Alt+K) */
 .qs-back { place-items: start center; padding-top: 12vh; }
 .modal.qs { max-width: 560px; gap: 8px; padding: 14px; }
@@ -244,7 +250,7 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 }
 [data-theme="empire"] #top { border-bottom: 3px solid var(--accent); }
 [data-theme="empire"] a { color: var(--c-chapter); }
-[data-theme="empire"] .md-body h1, [data-theme="empire"] #view > h1.vh { text-transform: uppercase; letter-spacing: .06em; }
+[data-theme="empire"] .md-body h1, [data-theme="empire"] #view > h1.vh, [data-theme="empire"] #recentBox > h2.vh { text-transform: uppercase; letter-spacing: .06em; }
 [data-theme="empire"] .md-body th { background: var(--valor); color: #fff; }
 [data-theme="empire"] .md-body pre { border-left: 3px solid var(--valor); }
 
@@ -274,7 +280,7 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
   #top, #crumbs, #navSide, #actSide, #editorWrap,
   .modal-back, .modal, .modal-msg, .modal-input, .modal-btns,
   #assetPreview, #empireBoot, #empireBootText,
-  #login, #loginForm, .back-btn, .qs-back { display: none !important; }
+  #login, #loginForm, #viewBar, #recentBox, .qs-back { display: none !important; }
 
   /* ---- Let the document flow across printed pages ---- */
   html, body, #app, #layout, #content {

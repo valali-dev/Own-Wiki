@@ -10,8 +10,8 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
   image/PDF upload by paste and drag-and-drop, Assets view, collapsible tree, optional autosave, dark/light theme, Empire theme texts.
 - Markdown extras (2026-12-16): in-page anchor links, `[[Page#Heading]]` links, Obsidian-style image sizes (see section 7).
 - Page export (2026-12-16): ZIP with the page and its files, and PDF through the browser print dialog (see section 8).
-- Quick access (2026-12-20): pins (button next to the search bar), "Last used" box on the home screen, quick search on **Alt+K**,
-  back button at the top left of a page (see section 14).
+- Quick access (2026-12-20): pins (button next to the search bar), own "Last used" box below the shelves box on the home screen,
+  quick search on **Alt+K**, back button in the empty area above the page box, far left next to the side panel (see section 14).
 - Backup download (`tar.gz` of `data/`, includes `pins.json`) and a nightly cron backup on the server (the script is NOT part of the repo).
 
 ### Known issues and open points
@@ -408,7 +408,9 @@ Rules for tests and AI helpers:
   The menu closes on any click outside, like the account menu.
 
 ### Last used
-- Only on the home screen, as one box below the shelves (`recentBoxHtml()` in `showHome()`). Stored per browser in `localStorage` (`recentPages`, max 8, newest first).
+- Only on the home screen, in its own box `#recentBox` (in `index.html` directly after `#view`, same look as `#view`) with the heading "Last used".
+  `showHome()` calls `renderRecentBox()`; `setView()` hides the box, so every other view clears it. The box stays hidden while the list is empty.
+  Stored per browser in `localStorage` (`recentPages`, max 8, newest first).
 - `showPage()` calls `rememberRecent()`. Pages that no longer exist are skipped. After a rename the paths are updated with `remapPath()`.
 
 ### Quick search (Alt+K)
@@ -418,7 +420,9 @@ Rules for tests and AI helpers:
 - **Not Ctrl+K**, the editor uses it for links. The global handler ignores Alt+K while another dialog is open; AltGr (Ctrl+Alt) does not trigger it.
 
 ### Back button
-- `renderPageView()` puts `#backBtn` at the top left of a page (hidden in print). `goBack()` uses the in-app history `navStack`, not the browser history
+- `#backBtn` sits in `#viewBar` (in `index.html` directly before `#view`), a full-width row in `#content`: the arrow is in the empty area above
+  the page box, at the far left next to the side panel, NOT inside the page box. `renderPageView()` shows the row, `setView()` hides it, so it only
+  appears on pages. While editing it is hidden by CSS (`#content:has(#view[hidden]) #viewBar`). Hidden in print. `goBack()` uses the in-app history `navStack`, not the browser history
   (`chrome()` uses `replaceState`, so the browser history does not grow).
 - `go()` pushes the current location before it navigates (max 50). `go(path, anchor, { noHistory: true })` skips that; it is used by the back button,
   on start-up and after rename. Entries that no longer exist are skipped.

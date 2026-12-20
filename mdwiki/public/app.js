@@ -958,6 +958,9 @@ async function go(path, anchor, opts = {}) {
 }
 const setView = (html) => {
   $("view").innerHTML = html;
+  // The back button and the "Last used" box are only shown by the views that need them
+  $("viewBar").hidden = true;
+  $("recentBox").hidden = true;
   $("content").scrollTop = 0;
 };
 const sub = (n, withPath) => {
@@ -991,9 +994,9 @@ function showHome() {
     title("shelf", "Own Wiki") +
       (top.length
         ? cards(top)
-        : `<p class="muted">${esc(t("empty.nothingHere", 'Nothing here yet. Use “New shelf” on the right to start.'))}</p>`) +
-      recentBoxHtml(),
+        : `<p class="muted">${esc(t("empty.nothingHere", 'Nothing here yet. Use “New shelf” on the right to start.'))}</p>`),
   );
+  renderRecentBox();
   chrome();
 }
 // ---- Last used (home screen only) ----
@@ -1009,20 +1012,20 @@ function recentExisting() {
     return n && n.type === "page";
   });
 }
-// One box below the shelves on the home screen. Empty string if nothing was opened yet.
-function recentBoxHtml() {
+// Own box (#recentBox) below the shelves box on the home screen. Stays hidden if nothing was opened yet.
+function renderRecentBox() {
   const list = recentExisting();
-  if (!list.length) return "";
-  return (
-    `<div class="recent-box"><div class="side-title">${esc(t("recent.title", "Last used"))}</div>` +
+  $("recentBox").hidden = !list.length;
+  if (!list.length) return;
+  $("recentBox").innerHTML =
+    `<h2 class="vh">${ico("page")}<span>${esc(t("recent.title", "Last used"))}</span></h2><div class="recent-list">` +
     list
       .map((p) => {
         const n = index.get(p);
         return `<a class="recent-item t-page" href="#${esc(encodeURIComponent(p))}" data-p="${esc(p)}">${ico("page")}<span class="recent-name">${esc(n.name)}</span><span class="muted recent-path">${esc(n.parent.replace(/\//g, " › "))}</span></a>`;
       })
       .join("") +
-    "</div>"
-  );
+    "</div>";
 }
 // Update stored paths after a rename/move (a folder rename also moves everything inside).
 function remapPath(p, from, to) {
@@ -1065,13 +1068,16 @@ async function showPage(n) {
   chrome();
 }
 function renderPageView() {
-  const back = `<button class="back-btn" id="backBtn" title="${esc(t("act.back", "Back"))}" aria-label="${esc(t("act.back", "Back"))}"><svg><use href="#i-back"/></svg></button>`;
   setView(
-    back +
-      (pageContent.trim()
-        ? `<div class="md-body">${md(pageContent)}</div>`
-        : `<p class="muted">${esc(t("empty.page", 'This page is empty. Click “Edit” to write.'))}</p>`),
+    pageContent.trim()
+      ? `<div class="md-body">${md(pageContent)}</div>`
+      : `<p class="muted">${esc(t("empty.page", 'This page is empty. Click “Edit” to write.'))}</p>`,
   );
+  // Back button: in the empty area above the page box, top left (hidden while editing, see style.css)
+  const backText = t("act.back", "Back");
+  $("backBtn").title = backText;
+  $("backBtn").setAttribute("aria-label", backText);
+  $("viewBar").hidden = false;
 }
 // Back button (top left of a page): go to the previous wiki location if there is one,
 // otherwise one level up (the chapter/book/shelf of the page, or home).
@@ -1428,14 +1434,9 @@ function renderActions() {
   // Always use levelName for the label (empire theme shows New Sector / New Archive / New Division)
   $("newFolder").textContent = `New ${levelName(kind)}`;
 }
-for (const id of ["view", "crumbs", "tree"])
+$("backBtn").onclick = () => goBack();
+for (const id of ["view", "crumbs", "tree", "recentBox"])
   $(id).addEventListener("click", (e) => {
-    // Back button at the top left of a page
-    if (e.target.closest("#backBtn")) {
-      e.preventDefault();
-      goBack();
-      return;
-    }
     // Handle anchor links: <a data-anchor> - scroll within .md-body, no navigation
     const anchorLink = e.target.closest("a[data-anchor]");
     if (anchorLink) {
