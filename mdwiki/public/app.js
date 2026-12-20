@@ -166,6 +166,7 @@ const EMPIRE_TEXT = {
   "qs.nothing": "No records found.",
   "qs.hint": "↑↓ select · Enter open · Esc abort",
   "act.back": "Retreat",
+  "status.useAltS": "Use Alt+S to confirm",
 };
 // Helper to get plural level name
 function levelName(kind, plural = false) {
@@ -245,7 +246,7 @@ function editorFocus() {
 
 // Initialize CM6 editor inside #cmHost; returns true if CM6 is active
 async function initCmEditor(initialValue, onUpdate, onCommand) {
-  const mod = await loadCmEditor();
+  const mod = await busy(loadCmEditor());
   if (!mod || typeof mod.createEditor !== "function") return false;
 
   const host = $("cmHost");
@@ -349,7 +350,45 @@ let autosaveEnabled = store.getJson("autosaveEnabled", false);
 let autosaveTimer = null;
 let autosaveSaving = false;
 
+// ---- Loading indicator ----
+// A thin bar under the top bar while anything is loading or saving. busy() counts running jobs,
+// so parallel requests keep it on until the last one is done. It stays at least 300 ms so a quick save is still visible.
+let busyCount = 0,
+  busyShownAt = 0,
+  busyHideTimer = null;
+function busyStart() {
+  busyCount++;
+  clearTimeout(busyHideTimer);
+  if (busyCount === 1) {
+    busyShownAt = Date.now();
+    $("loadBar").hidden = false;
+    document.body.classList.add("busy");
+  }
+}
+function busyEnd() {
+  busyCount = Math.max(0, busyCount - 1);
+  if (busyCount) return;
+  busyHideTimer = setTimeout(() => {
+    if (busyCount) return;
+    $("loadBar").hidden = true;
+    document.body.classList.remove("busy");
+  }, Math.max(0, 300 - (Date.now() - busyShownAt)));
+}
+async function busy(promise) {
+  busyStart();
+  try {
+    return await promise;
+  } finally {
+    busyEnd();
+  }
+}
+// fetch() with the loading indicator (used for downloads and uploads that do not go through api())
+const busyFetch = (url, opt) => busy(fetch(url, opt));
+
 async function api(method, url, body) {
+  return busy(apiRaw(method, url, body));
+}
+async function apiRaw(method, url, body) {
   const opt = { method, headers: {} };
   if (body !== undefined) {
     opt.headers["Content-Type"] = "application/json";
@@ -716,7 +755,7 @@ $("downloadBackup").onclick = async () => {
   const previousStatus = $("status").textContent;
   setStatus(t("status.preparingBackup", "Preparing backup..."));
   try {
-    const res = await fetch("/api/export", { credentials: "include" });
+    const res = await busyFetch("/api/export", { credentials: "include" });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       const message = data.error || "Export failed (status " + res.status + ")";
@@ -753,7 +792,7 @@ $("exportMd").onclick = async () => {
   const previousStatus = $("status").textContent;
   setStatus(t("status.preparingExport", "Preparing export..."));
   try {
-    const res = await fetch("/api/export-page?path=" + encodeURIComponent(sel), { credentials: "include" });
+    const res = await busyFetch("/api/export-page?path=" + encodeURIComponent(sel), { credentials: "include" });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       const message = data.error || "Export failed (status " + res.status + ")";
@@ -812,6 +851,9 @@ const originalTexts = new Map();
 let staticTranslated = false;
 function applyTheme(theme) {
   const isEmpire = theme === "empire";
+  // Set the theme FIRST: t() below only returns Empire texts when data-theme is already "empire"
+  // (before 2026-12-20 the static texts only switched after a reload).
+  document.documentElement.dataset.theme = theme;
 
   if (!isEmpire && staticTranslated) {
     // Leaving empire: restore original texts
@@ -846,7 +888,6 @@ function applyTheme(theme) {
     staticTranslated = true;
   }
 
-  document.documentElement.dataset.theme = theme;
   store.set("theme", theme);
   $("themeToggle").textContent =
     theme === "empire" ? "Leave the Empire" : theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
@@ -1426,13 +1467,13 @@ function renderActions() {
   $("rename").disabled = $("delete").disabled = !n;
   // Pin / Unpin the current page, chapter, book or shelf
   $("pin").disabled = !n;
-  $("pin").textContent = n && pins.includes(n.path) ? t("act.unpin", "Unpin") : t("act.pin", "Pin");
+  $("pin").querySelector("span").textContent = n && pins.includes(n.path) ? t("act.unpin", "Unpin") : t("act.pin", "Pin");
   const kinds = ["shelf", "book", "chapter"];
   const kind = kinds[Math.min(d, kinds.length - 1)];
   // Store kind in data attribute to avoid reading textContent
   $("newFolder").dataset.kind = kind;
   // Always use levelName for the label (empire theme shows New Sector / New Archive / New Division)
-  $("newFolder").textContent = `New ${levelName(kind)}`;
+  $("newFolder").querySelector("span").textContent = `New ${levelName(kind)}`;
 }
 $("backBtn").onclick = () => goBack();
 for (const id of ["view", "crumbs", "tree", "recentBox"])
@@ -1619,7 +1660,7 @@ async function openEditor() {
       save().catch((x) => uiAlert(x.message));
       return true;
     }
-    // Handle Ctrl+B (bold), Ctrl+I (italic), Ctrl+K (link) for CM6
+    // Handle Alt+B (bold), Alt+I (italic), Alt+L (link) for CM6
     if (name === "bold") {
       cmWrapSelection(view, "**", "**");
       return true;
@@ -1659,8 +1700,8 @@ async function save(opts = {}) {
   if (isAutosave) {
     if (autosaveSaving || !dirty) return;
     autosaveSaving = true;
-    setStatus(t("status.saving", "Saving..."));
   }
+  setStatus(t("status.saving", "Saving..."));
   try {
     await api("PUT", "/api/page", { path: sel, content: editorValue() });
     pageContent = editorValue();
@@ -1717,7 +1758,18 @@ async function toggleAutosave() {
     cancelAutosave();
   }
 }
-$("save").onclick = () => save().catch((x) => uiAlert(x.message));
+// The Save button saves AND closes the editor; Alt+S saves and stays in the editor.
+$("save").onclick = async () => {
+  try {
+    await save();
+  } catch (x) {
+    return uiAlert(x.message);
+  }
+  if (!dirty && (await leaveEditor())) {
+    renderPageView();
+    renderActions();
+  }
+};
 
 // Textarea fallback: live preview + keyboard shortcuts (Ctrl+B/I/K)
 let raf = 0;
@@ -1732,28 +1784,33 @@ $("editor").addEventListener("input", () => {
     });
 });
 
-// Textarea fallback: Ctrl+B (bold), Ctrl+I (italic), Ctrl+K (link)
+// Textarea fallback: Alt+B (bold), Alt+I (italic), Alt+L (link). e.code = physical key, so it works on every keyboard layout.
+// Alt alone only: AltGr (= Ctrl+Alt on Windows) must keep typing characters.
+const altOnly = (e) => e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
 $("editor").addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-    if (e.key === "b") {
-      e.preventDefault();
-      wrapSelection("**", "**");
-    } else if (e.key === "i") {
-      e.preventDefault();
-      wrapSelection("*", "*");
-    } else if (e.key === "k") {
-      e.preventDefault();
-      insertLink();
-    }
+  if (!altOnly(e)) return;
+  if (e.code === "KeyB") {
+    e.preventDefault();
+    wrapSelection("**", "**");
+  } else if (e.code === "KeyI") {
+    e.preventDefault();
+    wrapSelection("*", "*");
+  } else if (e.code === "KeyL") {
+    e.preventDefault();
+    insertLink();
   }
 });
 
-// Global Ctrl+S: guard with defaultPrevented so CM6's Mod-s doesn't save twice
+// Global Alt+S: save and stay in the editor. Guarded with defaultPrevented so CM6's Alt-s doesn't save twice.
 document.addEventListener("keydown", (e) => {
-  if (e.defaultPrevented) return;
-  if ((e.ctrlKey || e.metaKey) && e.key === "s" && editing) {
+  if (e.defaultPrevented || !editing) return;
+  if (altOnly(e) && e.code === "KeyS") {
     e.preventDefault();
     save().catch((x) => uiAlert(x.message));
+  } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === "KeyS") {
+    // Ctrl+S is not a wiki shortcut any more; only stop the browser's "Save page as" dialog and point to Alt+S
+    e.preventDefault();
+    setStatus(t("status.useAltS", "Use Alt+S to save"));
   }
 });
 
@@ -1794,7 +1851,7 @@ async function uploadFiles(files) {
 
     setStatus(t("status.uploading", "Uploading..."));
     try {
-      const res = await fetch('/api/upload?name=' + encodeURIComponent(name), {
+      const res = await busyFetch('/api/upload?name=' + encodeURIComponent(name), {
         method: 'POST',
         body: file,
       });

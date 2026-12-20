@@ -11,7 +11,7 @@ const PORT = parseInt(process.env.PORT || '3000', 10);
 const DATA_DIR = path.resolve(process.env.DATA_DIR || './data');
 const PASSWORD = process.env.APP_PASSWORD || '';
 const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true'; // only true if HTTPS is in front
-const SESSION_MS = 30 * 24 * 3600 * 1000;
+const SESSION_MS = 24 * 3600 * 1000; // log-in lasts 1 day (counted from the log-in)
 const MAX_UPLOAD = 20 * 1024 * 1024;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
@@ -26,7 +26,8 @@ const sha = s => crypto.createHash('sha256').update(s).digest();
 const tokenKey = t => sha(String(t)).toString('hex');
 try {
   const saved = JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'));
-  for (const [k, exp] of Object.entries(saved)) if (typeof exp === 'number' && exp > Date.now()) sessions.set(k, exp);
+  // Math.min: sessions saved under an older, longer SESSION_MS are cut down to the current length
+  for (const [k, exp] of Object.entries(saved)) if (typeof exp === 'number' && exp > Date.now()) sessions.set(k, Math.min(exp, Date.now() + SESSION_MS));
 } catch { /* no file yet or unreadable: start with no sessions */ }
 let saveTimer = null;
 function saveSessions() {

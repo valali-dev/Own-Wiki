@@ -32,7 +32,14 @@ a { color: var(--accent); }
 
 /* app shell */
 #app { display: flex; flex-direction: column; height: 100%; }
-#top { display: flex; align-items: center; gap: 14px; padding: 0 16px; height: 52px; background: var(--head); color: #fff; flex: none; }
+#top { display: flex; align-items: center; gap: 14px; padding: 0 16px; height: 52px; background: var(--head); color: #fff; flex: none; position: relative; }
+/* Loading indicator: thin moving bar at the bottom edge of the top bar (busyStart()/busyEnd() in app.js) */
+#loadBar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; overflow: hidden; pointer-events: none; z-index: 30; }
+#loadBar::before { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: #fff; animation: loadbar 1s linear infinite; }
+[data-theme="empire"] #loadBar::before { background: var(--accent); }
+@keyframes loadbar { from { left: -30%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { #loadBar::before { animation: none; left: 0; width: 100%; opacity: .6; } }
+body.busy, body.busy button { cursor: progress; }
 #top button { background: transparent; border: 0; color: #fff; }
 #top button:hover { background: rgba(255,255,255,.14) !important; }
 #logo { display: flex; align-items: center; gap: 8px; color: #fff; text-decoration: none; font-weight: 700; font-size: 17px; }
@@ -74,7 +81,8 @@ aside { overflow: auto; padding: 14px 12px; }
 .side-title { text-transform: uppercase; font-size: 12px; letter-spacing: .06em; color: var(--muted); margin: 6px 6px 8px; }
 #details { margin: 0 6px 18px; font-size: 13px; line-height: 1.7; }
 #actions { display: grid; gap: 6px; }
-#actions button { text-align: left; }
+#actions button { text-align: left; display: flex; align-items: center; gap: 9px; }
+#actions button svg { width: 16px; height: 16px; opacity: .85; }
 
 /* tree */
 #tree { font-size: 14px; }
@@ -280,7 +288,7 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
   #top, #crumbs, #navSide, #actSide, #editorWrap,
   .modal-back, .modal, .modal-msg, .modal-input, .modal-btns,
   #assetPreview, #empireBoot, #empireBootText,
-  #login, #loginForm, #viewBar, #recentBox, .qs-back { display: none !important; }
+  #login, #loginForm, #viewBar, #recentBox, .qs-back, #loadBar { display: none !important; }
 
   /* ---- Let the document flow across printed pages ---- */
   html, body, #app, #layout, #content {

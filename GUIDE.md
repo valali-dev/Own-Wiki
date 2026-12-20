@@ -12,6 +12,8 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Page export (2026-12-16): ZIP with the page and its files, and PDF through the browser print dialog (see section 8).
 - Quick access (2026-12-20): pins (button next to the search bar), own "Last used" box below the shelves box on the home screen,
   quick search on **Alt+K**, back button in the empty area above the page box, far left next to the side panel (see section 14).
+- Package 2 (2026-12-20): **all shortcuts use Alt, not Ctrl** (Alt+S, Alt+B, Alt+I, Alt+L, Alt+K), the Save button saves and closes the editor
+  (Alt+S saves and stays), loading indicator for every request, icons in the Actions panel, log-in lasts 1 day, Empire texts switch at once (see section 15).
 - Backup download (`tar.gz` of `data/`, includes `pins.json`) and a nightly cron backup on the server (the script is NOT part of the repo).
 
 ### Known issues and open points
@@ -24,14 +26,8 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
    special characters gets a link like `![x](Book/my image.png)`, which standard Markdown viewers reject (the ZIP entry itself is fine).
    Planned fix in `server.js`: in the rewrite loop use `info.url.slice('/files/'.length)` (keeps the original `%20`) instead of `rawRel`.
    Also rename the variable `m` in the scanner loop of that route (it shadows the request method `m`; harmless today).
-3. **Leftovers in the repo that should be deleted** (not part of the app): `mdwiki.tar.gz` in the repo root (old snapshot),
-   `mdwiki/test/update_render_test.js` (a one-time script that would overwrite `test/render.js` with an old version, do NOT run it)
-   and `mdwiki/test/write_test.js` (one-line scratch file).
-4. The Docker image broke once because a new top-level folder (`lib/`) was not copied by the `Dockerfile` (fixed 2026-12-16).
+3. The Docker image broke once because a new top-level folder (`lib/`) was not copied by the `Dockerfile` (fixed 2026-12-16).
    Lesson: every folder `server.js` needs at runtime must be listed in the `Dockerfile` (Node tests run from the source tree and do not notice).
-5. **Empire texts of static elements (`data-t`) only switch after a reload**: `applyTheme()` translates the `data-t` elements BEFORE it sets
-   `data-theme="empire"`, so `t()` still returns the default texts when the theme is switched live through "FOR THE EMPIRE". Dynamic texts
-   (actions, details, crumbs, pins, last used) switch at once. Seen in the browser test 2026-12-20, older than the quick access feature, not fixed yet.
 
 ### Planned (not built yet)
 - Optional: drag-and-drop move in the tree (moving already works through the rename/move dialog), footnotes, math (KaTeX),
@@ -57,7 +53,8 @@ On Windows `smoke.js` has exactly 2 expected failures in the section "Sessions +
 Session persistence was confirmed in the Docker test (`docker compose restart` keeps you logged in).
 
 ### What is NOT tested in a browser
-- Ctrl+B / Ctrl+I / Ctrl+K in the CM6 editor and the textarea fallback (when `cm-editor.js` fails to load).
+- Alt+B / Alt+I / Alt+L / Alt+S were tested with Playwright (Chromium) in CM6 and in the textarea fallback, NOT yet by hand on the server and NOT in Firefox
+  (Firefox uses Alt+letter for its menu bar; the wiki calls `preventDefault()`, which should stop it).
 - Uploading PDF and SVG files.
 - **Page export**: the two buttons, the ZIP download (blob + temporary link click) and the printed/PDF output (`@media print`,
   `#printTitle`, theme override). Only the route and the ZIP writer are covered by Node tests. The Docker image with `lib/` has not been
@@ -109,8 +106,9 @@ temp-files/            scratch only, ignored by git: portable Node.js v22.14.0 a
 ## 4. Backend and frontend overview
 
 ### Backend (`server.js`, no dependencies)
-- Password login (`POST /api/login`), session cookie (HttpOnly, SameSite=Strict), brake on failed attempts (1 s, 2 s, 4 s ... max. 30 s, global).
+- Password login (`POST /api/login`), session cookie (HttpOnly, SameSite=Strict, valid **1 day** from the log-in: `SESSION_MS`), brake on failed attempts (1 s, 2 s, 4 s ... max. 30 s, global).
   Sessions are stored as SHA-256 hashes in `data/.sessions.json` and survive restarts (graceful SIGTERM shutdown writes them).
+  On start-up, saved sessions are cut down to `SESSION_MS` (old 30-day sessions end at most 1 day after the restart).
 - Read/write pages (`GET/PUT /api/page`), atomic writes (temp file + rename). Create, rename/move and delete folders.
 - Tree (`GET /api/tree`), full-text search (`GET /api/search?q=`, simple file scan, enough for private amounts of data).
 - Image/PDF upload (`POST /api/upload?name=x.png`, raw data in the body) to `data/assets/`, served at `/files/assets/...`.
@@ -123,7 +121,7 @@ temp-files/            scratch only, ignored by git: portable Node.js v22.14.0 a
 ### Frontend (`public/`)
 - Login, top bar with search and the views Shelves / Books / Chapters / Assets, account menu (theme switch, Download backup, log out).
 - Shelves → Books → Chapters → Pages, breadcrumbs, side navigation with collapsible folders, "Details" and "Actions" panels, cards.
-- Editor with two modes, "Markdown" and "Markdown + Preview" (the choice is remembered), save with Ctrl+S, optional autosave,
+- Editor with two modes, "Markdown" and "Markdown + Preview" (the choice is remembered), Save button = save and close, Alt+S = save and stay, optional autosave,
   unsaved-changes warning.
 - **Markdown renderer = `marked`** (GFM), served locally from `public/vendor/marked.umd.js` (works offline). `md()` in `app.js` is a thin
   wrapper: raw HTML in the text is **escaped, not rendered**, and link/image addresses must pass `safeUrl()` (only http, https, mailto, tel,
@@ -199,10 +197,12 @@ Rules:
 - `public/cm-editor.js` is the glue module. It exports `createEditor(host, { value, onUpdate, onCommand })` and returns
   `{ view, getValue, setValue, focus, setDisabled }`. It uses the Markdown language, a `HighlightStyle` built only from the CSS variables of
   `style.css` (headings use `--head-text`, NOT `--head`), bracket matching, history, line wrapping, an editable `Compartment`, and a keymap that
-  routes **Mod-b / Mod-i / Mod-k / Mod-s** to `onCommand(name, view)` (return `true` = handled) plus `indentWithTab`.
+  routes **Alt-b / Alt-i / Alt-l / Alt-s** to `onCommand(name, view)` (return `true` = handled) plus `indentWithTab`.
 - `app.js` loads it lazily with `import("./cm-editor.js").catch(() => null)` and keeps the `<textarea id="editor">` as fallback. Helpers:
   `editorValue()`, `setEditorValue()`, `setEditorDisabled()`, `editorFocus()`. `#cmHost` is shown when CM6 is active, `#editor` otherwise.
-  `pageContent` changes only in `save()`, never in the `onUpdate` callback. The global Ctrl+S handler is guarded with `if (e.defaultPrevented) return;`.
+  `pageContent` changes only in `save()`, never in the `onUpdate` callback. The global Alt+S handler is guarded with `if (e.defaultPrevented) return;`.
+- Shortcuts are **Alt only** (`altOnly(e)`: Alt without Ctrl/Meta/Shift, so AltGr characters keep working), matched by `e.code` (`KeyB`, ...) in the textarea fallback.
+  Link is **Alt+L** because Alt+K is the quick search. Ctrl+S while editing only blocks the browser's "Save page as" and shows "Use Alt+S to save".
 - Bold/italic/link shortcuts: with a selection they wrap it and keep the inner text selected; with an empty selection they insert prefix+suffix and
   put the cursor between them; link inserts `[selected](url)` and selects `url`. CM6 uses `state.changeByRange`.
 - `test/app-lint.js` fails if `app.js` contains `$("#...")`: in `app.js` `$` is `getElementById`, so a `#` never finds the element.
@@ -317,7 +317,7 @@ The console prints `mdwiki running on port ...`; open that address in the browse
 ### First test on the server (10 minutes)
 1. Run the README steps (copy `.env.example` to `.env`, set password, `chmod 600 .env`, create the data folder with `chown 1000:1000`, `docker compose up -d --build`), open `http://SERVER-IP:3100`.
 2. Test login (wrong password, then the right one).
-3. Create a shelf, a book and a page, write text with `**bold**`, Ctrl+S, reload the page.
+3. Create a shelf, a book and a page, write text with `**bold**`, Alt+S, reload the page.
 4. Check that `data/Shelf/Book/Page.md` really exists on the server.
 5. Try rename/move and delete: the own dialogs must appear, not the browser's.
 6. Restart the container (`docker compose restart`): pages must still be there and you stay logged in.
@@ -417,7 +417,7 @@ Rules for tests and AI helpers:
 - `openQuickSearch()`: a dialog with an input; it searches the names and paths of all pages, chapters, books and shelves in `index`
   (every word must appear in the path; name start > name contains > path only; pages before folders; max 20). Empty input shows the last used pages.
 - Arrow keys select, Enter opens through `go()` (so the unsaved-changes prompt still works), Esc or a click next to it closes.
-- **Not Ctrl+K**, the editor uses it for links. The global handler ignores Alt+K while another dialog is open; AltGr (Ctrl+Alt) does not trigger it.
+- All wiki shortcuts use Alt (see section 15). The global handler ignores Alt+K while another dialog is open; AltGr (Ctrl+Alt) does not trigger it.
 
 ### Back button
 - `#backBtn` sits in `#viewBar` (in `index.html` directly before `#view`), a full-width row in `#content`: the arrow is in the empty area above
@@ -431,4 +431,33 @@ Rules for tests and AI helpers:
 
 ### Texts
 - All new texts are English with an `EMPIRE_TEXT` entry: `pins.title`, `pins.empty`, `act.pin`, `act.unpin`, `recent.title`, `qs.placeholder`, `qs.nothing`, `qs.hint`, `act.back`.
+
+## 15. Package 2 (added 2026-12-20)
+
+### Shortcuts: Alt, not Ctrl (wish of the user, keep it that way for new shortcuts)
+| Shortcut | Where | Does |
+|---|---|---|
+| Alt+S | editor | save and stay in the editor |
+| Alt+B / Alt+I | editor | bold / italic |
+| Alt+L | editor | link `[text](url)` |
+| Alt+K | everywhere | quick search |
+The Save button (title "Save and close") saves and then closes the editor through `leaveEditor()` (only if the save worked).
+
+### Loading indicator
+- `#loadBar` (3 px, at the bottom edge of the top bar) plus `body.busy` (progress cursor). `busyStart()` / `busyEnd()` count running jobs; `busy(promise)` wraps one.
+- Every `api()` call goes through it (pages, tree, search, save, pins, rename, delete ...), plus `busyFetch()` for the backup download, page export and uploads,
+  and the lazy load of the CM6 editor. It stays at least 300 ms so a quick save is still visible. Manual saves also show "Saving..." in the editor bar.
+
+### Icons in the Actions panel
+- Each action button is `<button><svg><use href="#i-..."/></svg><span data-t="...">Text</span></button>`. **Texts go into the `span`**: `data-t` sits on the span,
+  and `renderActions()` writes `#newFolder` and `#pin` through `querySelector("span")`. Setting `textContent` on the button would delete the icon.
+- Icons (symbols in `index.html`): `i-edit`, `i-page-add`, `i-folder-add`, `i-move`, `i-pin`, `i-download`, `i-print`, `i-trash` (Material icon shapes).
+
+### Empire texts switch at once
+- `applyTheme()` now sets `data-theme` before it translates the `data-t` elements (before, `t()` still saw the old theme). The Save button text is in a span,
+  because a button with both `title` and `data-t` would get its title translated instead of its text.
+
+### Cleanup (2026-12-20)
+- Deleted from the repo: `mdwiki.tar.gz` (snapshot from 2026-11-19, the early version, also in the Git history), `mdwiki/test/update_render_test.js`
+  (one-time script that would overwrite `test/render.js` with an old version) and `mdwiki/test/write_test.js` (scratch, not even valid JavaScript). Nothing referenced them.
 

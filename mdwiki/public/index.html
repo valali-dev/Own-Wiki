@@ -19,6 +19,13 @@
   <symbol id="i-user" viewBox="0 0 24 24"><path fill="currentColor" d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><path fill="currentColor" d="M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24"><path fill="currentColor" d="M16 3v2h-1v5.2l3 3V15h-5v6l-1 1-1-1v-6H6v-1.8l3-3V5H8V3h8zm-3 2h-2v6l-2.2 2.2h6.4L13 11V5z"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></symbol>
+  <symbol id="i-page-add" viewBox="0 0 24 24"><path fill="currentColor" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 14h-3v3h-2v-3H8v-2h3v-3h2v3h3v2zM13 9V3.5L18.5 9H13z"/></symbol>
+  <symbol id="i-folder-add" viewBox="0 0 24 24"><path fill="currentColor" d="M20 6h-8l-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm-1 8h-3v3h-2v-3h-3v-2h3V9h2v3h3v2z"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path fill="currentColor" d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path fill="currentColor" d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path fill="currentColor" d="M19 8H5a3 3 0 0 0-3 3v6h4v4h12v-4h4v-6a3 3 0 0 0-3-3zm-3 11H8v-5h8v5zm3-7a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm-1-9H6v4h12V3z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path fill="currentColor" d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path fill="currentColor" d="M20 11v2H8l5.5 5.5-1.4 1.4L4.2 12l7.9-7.9 1.4 1.4L8 11h12z"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path fill="currentColor" d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z"/></symbol>
 </svg>
@@ -58,6 +65,7 @@
         <button id="logout" data-t="acct.logout">Log out</button>
       </div>
     </div>
+    <div id="loadBar" hidden></div>
   </header>
 
   <div id="crumbs"></div>
@@ -84,7 +92,7 @@
             <button data-mode="split">Markdown + Preview</button>
           </div>
           <button id="autosaveToggle" class="seg-btn" title="Toggle autosave">Autosave: off</button>
-          <button id="save" class="primary" disabled data-t="editor.save">Save</button>
+          <button id="save" class="primary" disabled title="Save and close (Alt+S saves and stays in the editor)"><span data-t="editor.save">Save</span></button>
           <button id="closeEdit" data-t="editor.close">Close</button>
         </div>
         <div id="panes" class="md">
@@ -100,14 +108,14 @@
       <div id="details" class="muted">–</div>
       <div class="side-title" data-t="side.actions">Actions</div>
       <div id="actions">
-        <button id="edit" disabled data-t="act.edit">Edit</button>
-        <button id="newPage" data-t="act.newPage">New page</button>
-        <button id="newFolder">New folder</button>
-        <button id="rename" disabled data-t="act.rename">Rename / Move</button>
-        <button id="pin" disabled>Pin</button>
-        <button id="exportMd" disabled data-t="act.exportMd">Export Markdown (ZIP)</button>
-        <button id="exportPdf" disabled data-t="act.exportPdf">Export PDF</button>
-        <button id="delete" class="danger" disabled data-t="act.delete">Delete</button>
+        <button id="edit" disabled><svg><use href="#i-edit"/></svg><span data-t="act.edit">Edit</span></button>
+        <button id="newPage"><svg><use href="#i-page-add"/></svg><span data-t="act.newPage">New page</span></button>
+        <button id="newFolder"><svg><use href="#i-folder-add"/></svg><span>New folder</span></button>
+        <button id="rename" disabled><svg><use href="#i-move"/></svg><span data-t="act.rename">Rename / Move</span></button>
+        <button id="pin" disabled><svg><use href="#i-pin"/></svg><span>Pin</span></button>
+        <button id="exportMd" disabled><svg><use href="#i-download"/></svg><span data-t="act.exportMd">Export Markdown (ZIP)</span></button>
+        <button id="exportPdf" disabled><svg><use href="#i-print"/></svg><span data-t="act.exportPdf">Export PDF</span></button>
+        <button id="delete" class="danger" disabled><svg><use href="#i-trash"/></svg><span data-t="act.delete">Delete</span></button>
       </div>
     </aside>
   </div>

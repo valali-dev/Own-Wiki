@@ -12,7 +12,7 @@ import { tags as t } from "./vendor/cm6/@lezer__highlight.js";
 // Creates a Markdown editor inside `host`.
 // opts.value     initial text
 // opts.onUpdate  called with the full text on every change
-// opts.onCommand called as onCommand(name, view) for Mod-b / Mod-i / Mod-k / Mod-s; return true if handled
+// opts.onCommand called as onCommand(name, view) for Alt-b / Alt-i / Alt-l / Alt-s; return true if handled
 export function createEditor(host, { value = "", onUpdate, onCommand } = {}) {
   const editable = new Compartment();
   const run = (name) => (view) => (onCommand ? onCommand(name, view) : false) || false;
@@ -51,10 +51,11 @@ export function createEditor(host, { value = "", onUpdate, onCommand } = {}) {
       doc: value,
       extensions: [
         keymap.of([
-          { key: "Mod-b", run: run("bold") },
-          { key: "Mod-i", run: run("italic") },
-          { key: "Mod-k", run: run("link") },
-          { key: "Mod-s", run: run("save") },
+          // All wiki shortcuts use Alt (not Ctrl). Alt-k is the quick search, so the link is Alt-l.
+          { key: "Alt-b", run: run("bold") },
+          { key: "Alt-i", run: run("italic") },
+          { key: "Alt-l", run: run("link") },
+          { key: "Alt-s", run: run("save") },
           indentWithTab,
         ]),
         history(),
@@ -84,4 +85,4 @@ export function createEditor(host, { value = "", onUpdate, onCommand } = {}) {
   };
 }
 
-export { EditorSelection };
+export { EditorSelection };
