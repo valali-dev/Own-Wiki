@@ -156,6 +156,16 @@ const EMPIRE_TEXT = {
   "empty.page": "This dossier is empty. Select “Revise” to write.",
   // Wiki link missing
   "wikilink.missing": "Dossier not found",
+  // Pins, last used, quick search, back button
+  "pins.title": "Priority targets",
+  "pins.empty": "No priority targets marked. Use “Mark target” on the right.",
+  "act.pin": "Mark target",
+  "act.unpin": "Clear target",
+  "recent.title": "Recent operations",
+  "qs.placeholder": "Locate dossier…",
+  "qs.nothing": "No records found.",
+  "qs.hint": "↑↓ select · Enter open · Esc abort",
+  "act.back": "Retreat",
 };
 // Helper to get plural level name
 function levelName(kind, plural = false) {
@@ -323,6 +333,15 @@ let sel = "",
   pageContent = "",
   editing = false,
   dirty = false;
+// Pinned paths (stored on the server in data/pins.json, same on every device)
+let pins = [];
+// Last used pages (this browser only), newest first
+const RECENT_MAX = 8;
+let recentPages = store.getJson("recentPages", []);
+if (!Array.isArray(recentPages)) recentPages = [];
+// In-app back history for the back button (browser history is not used: chrome() calls replaceState)
+const NAV_MAX = 50;
+let navStack = [];
 let collapsedFolders = store.getJson("collapsedFolders", []);
 
 // Autosave state
@@ -782,6 +801,7 @@ $("exportPdf").onclick = () => {
 };
 $("acctBtn").onclick = (e) => {
   e.stopPropagation();
+  $("pinsMenu").hidden = true;
   $("acctMenu").hidden = !$("acctMenu").hidden;
 };
 document.addEventListener("click", () => {
@@ -898,10 +918,16 @@ async function leaveEditor() {
   $("view").hidden = false;
   return true;
 }
-async function go(path, anchor) {
+// opts.noHistory: do not remember the current location for the back button
+// (used by the back button itself and on start-up).
+async function go(path, anchor, opts = {}) {
   if (!(await leaveEditor())) return;
   $("search").value = "";
   const n = index.get(path);
+  if (!opts.noHistory && (path || "") !== sel && navStack[navStack.length - 1] !== sel) {
+    navStack.push(sel);
+    if (navStack.length > NAV_MAX) navStack.shift();
+  }
   try {
     if (!n) return showHome();
     // Expand the tree to the target BEFORE rendering so the nav is correct on first paint
@@ -965,9 +991,44 @@ function showHome() {
     title("shelf", "Own Wiki") +
       (top.length
         ? cards(top)
-        : `<p class="muted">${esc(t("empty.nothingHere", 'Nothing here yet. Use “New shelf” on the right to start.'))}</p>`),
+        : `<p class="muted">${esc(t("empty.nothingHere", 'Nothing here yet. Use “New shelf” on the right to start.'))}</p>`) +
+      recentBoxHtml(),
   );
   chrome();
+}
+// ---- Last used (home screen only) ----
+// Remember a page as last used. Stored per browser in localStorage ("recentPages").
+function rememberRecent(path) {
+  recentPages = [path, ...recentPages.filter((p) => p !== path)].slice(0, RECENT_MAX);
+  store.setJson("recentPages", recentPages);
+}
+// Pages that still exist, newest first (deleted/moved pages are skipped).
+function recentExisting() {
+  return recentPages.filter((p) => {
+    const n = index.get(p);
+    return n && n.type === "page";
+  });
+}
+// One box below the shelves on the home screen. Empty string if nothing was opened yet.
+function recentBoxHtml() {
+  const list = recentExisting();
+  if (!list.length) return "";
+  return (
+    `<div class="recent-box"><div class="side-title">${esc(t("recent.title", "Last used"))}</div>` +
+    list
+      .map((p) => {
+        const n = index.get(p);
+        return `<a class="recent-item t-page" href="#${esc(encodeURIComponent(p))}" data-p="${esc(p)}">${ico("page")}<span class="recent-name">${esc(n.name)}</span><span class="muted recent-path">${esc(n.parent.replace(/\//g, " › "))}</span></a>`;
+      })
+      .join("") +
+    "</div>"
+  );
+}
+// Update stored paths after a rename/move (a folder rename also moves everything inside).
+function remapPath(p, from, to) {
+  if (p === from) return to;
+  if (p.startsWith(from + "/")) return to + p.slice(from.length);
+  return p;
 }
 function showList(kind) {
   const d = { shelves: 1, books: 2, chapters: 3 }[kind],
@@ -999,15 +1060,28 @@ async function showPage(n) {
   const d = await api("GET", "/api/page?path=" + encodeURIComponent(n.path));
   pageContent = d.content;
   sel = n.path;
+  rememberRecent(n.path);
   renderPageView();
   chrome();
 }
 function renderPageView() {
+  const back = `<button class="back-btn" id="backBtn" title="${esc(t("act.back", "Back"))}" aria-label="${esc(t("act.back", "Back"))}"><svg><use href="#i-back"/></svg></button>`;
   setView(
-    pageContent.trim()
-      ? `<div class="md-body">${md(pageContent)}</div>`
-      : `<p class="muted">${esc(t("empty.page", 'This page is empty. Click “Edit” to write.'))}</p>`,
+    back +
+      (pageContent.trim()
+        ? `<div class="md-body">${md(pageContent)}</div>`
+        : `<p class="muted">${esc(t("empty.page", 'This page is empty. Click “Edit” to write.'))}</p>`),
   );
+}
+// Back button (top left of a page): go to the previous wiki location if there is one,
+// otherwise one level up (the chapter/book/shelf of the page, or home).
+function goBack() {
+  while (navStack.length) {
+    const prev = navStack.pop();
+    if (prev !== sel && (prev === "" || index.has(prev))) return go(prev, undefined, { noHistory: true });
+  }
+  const n = index.get(sel);
+  return go(n ? n.parent : "", undefined, { noHistory: true });
 }
 
 // ---- Assets view (upload images without a page) ----
@@ -1344,6 +1418,9 @@ function renderActions() {
   $("exportMd").disabled = !canEdit;
   $("exportPdf").disabled = !canEdit;
   $("rename").disabled = $("delete").disabled = !n;
+  // Pin / Unpin the current page, chapter, book or shelf
+  $("pin").disabled = !n;
+  $("pin").textContent = n && pins.includes(n.path) ? t("act.unpin", "Unpin") : t("act.pin", "Pin");
   const kinds = ["shelf", "book", "chapter"];
   const kind = kinds[Math.min(d, kinds.length - 1)];
   // Store kind in data attribute to avoid reading textContent
@@ -1353,6 +1430,12 @@ function renderActions() {
 }
 for (const id of ["view", "crumbs", "tree"])
   $(id).addEventListener("click", (e) => {
+    // Back button at the top left of a page
+    if (e.target.closest("#backBtn")) {
+      e.preventDefault();
+      goBack();
+      return;
+    }
     // Handle anchor links: <a data-anchor> - scroll within .md-body, no navigation
     const anchorLink = e.target.closest("a[data-anchor]");
     if (anchorLink) {
@@ -1465,8 +1548,13 @@ $("rename").onclick = async () => {
   if (n.type === "page" && !/\.md$/i.test(to)) to += ".md";
   try {
     await api("POST", "/api/rename", { from: n.path, to });
+    // Keep "Last used" and the back history in step (the server updates the pins itself)
+    recentPages = [...new Set(recentPages.map((p) => remapPath(p, n.path, to)))];
+    store.setJson("recentPages", recentPages);
+    navStack = navStack.map((p) => remapPath(p, n.path, to));
+    await loadPins();
     await refresh();
-    await go(to);
+    await go(to, undefined, { noHistory: true });
   } catch (e) {
     uiAlert(e.message);
   }
@@ -1483,6 +1571,7 @@ $("delete").onclick = async () => {
   if (!(await leaveEditor())) return;
   try {
     await api("DELETE", "/api/item?path=" + encodeURIComponent(n.path));
+    await loadPins(); // the server removed pins of the deleted item
     await refresh();
     await go(n.parent);
   } catch (e) {
@@ -1988,11 +2077,182 @@ $("search").addEventListener("keydown", (e) => {
   }
 });
 
+// ---- Pins (button next to the search bar) ----
+async function loadPins() {
+  try {
+    const d = await api("GET", "/api/pins");
+    pins = Array.isArray(d.pins) ? d.pins : [];
+  } catch (e) {
+    pins = [];
+  }
+}
+async function savePins(list) {
+  const d = await api("PUT", "/api/pins", { pins: list });
+  pins = d.pins;
+}
+function renderPinsMenu() {
+  const list = pins.filter((p) => index.has(p));
+  $("pinsMenu").innerHTML = list.length
+    ? list
+        .map((p) => {
+          const n = index.get(p);
+          const where = n.parent ? n.parent.replace(/\//g, " › ") : "";
+          return `<a class="pin-item t-${n.kind}" href="#${esc(encodeURIComponent(p))}" data-p="${esc(p)}">${ico(n.kind)}<span class="pin-name">${esc(n.name)}</span><span class="muted pin-path">${esc(where)}</span></a>`;
+        })
+        .join("")
+    : `<p class="muted pins-empty">${esc(t("pins.empty", "Nothing pinned yet. Use “Pin” on the right."))}</p>`;
+}
+$("pinsBtn").onclick = (e) => {
+  e.stopPropagation();
+  $("acctMenu").hidden = true;
+  if ($("pinsMenu").hidden) renderPinsMenu();
+  $("pinsMenu").hidden = !$("pinsMenu").hidden;
+};
+$("pinsMenu").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const a = e.target.closest("a[data-p]");
+  if (!a) return;
+  e.preventDefault();
+  $("pinsMenu").hidden = true;
+  go(a.dataset.p);
+});
+document.addEventListener("click", () => {
+  $("pinsMenu").hidden = true;
+});
+$("pin").onclick = async () => {
+  const n = index.get(sel);
+  if (!n) return;
+  const next = pins.includes(n.path) ? pins.filter((p) => p !== n.path) : [...pins, n.path];
+  try {
+    await savePins(next);
+  } catch (e) {
+    uiAlert(e.message);
+  }
+  renderActions();
+};
+
+// ---- Quick search (Alt+K): jump to a page, chapter, book or shelf by name ----
+// Ctrl+K is NOT used: the editor uses it for links.
+let qsOpen = false;
+function quickSearchResults(q) {
+  q = q.trim().toLowerCase();
+  if (!q) {
+    // Empty input: show the last used pages
+    return recentExisting().map((p) => index.get(p));
+  }
+  const words = q.split(/\s+/);
+  const scored = [];
+  for (const n of index.values()) {
+    const name = n.name.toLowerCase();
+    const path = n.path.toLowerCase();
+    if (!words.every((w) => path.includes(w))) continue;
+    // Name matches rank above path-only matches, a name that starts with the input ranks highest
+    let score = 3;
+    if (name.startsWith(q)) score = 0;
+    else if (name.includes(q)) score = 1;
+    else if (words.every((w) => name.includes(w))) score = 2;
+    scored.push({ n, score });
+  }
+  scored.sort(
+    (a, b) =>
+      a.score - b.score ||
+      (a.n.type === b.n.type ? 0 : a.n.type === "page" ? -1 : 1) ||
+      a.n.name.localeCompare(b.n.name, "en"),
+  );
+  return scored.slice(0, 20).map((x) => x.n);
+}
+function openQuickSearch() {
+  if (qsOpen) return;
+  qsOpen = true;
+  $("pinsMenu").hidden = true;
+  $("acctMenu").hidden = true;
+  const back = document.createElement("div");
+  back.className = "modal-back qs-back";
+  back.innerHTML =
+    `<div class="modal qs" role="dialog" aria-modal="true">` +
+    `<input class="modal-input qs-input" autocomplete="off" spellcheck="false" placeholder="${esc(t("qs.placeholder", "Jump to a page…"))}">` +
+    `<div class="qs-list"></div>` +
+    `<div class="muted qs-hint">${esc(t("qs.hint", "↑↓ select · Enter open · Esc close"))}</div>` +
+    `</div>`;
+  document.body.appendChild(back);
+  const input = back.querySelector(".qs-input");
+  const listEl = back.querySelector(".qs-list");
+  let results = [];
+  let active = 0;
+  const draw = () => {
+    results = quickSearchResults(input.value);
+    if (active >= results.length) active = Math.max(0, results.length - 1);
+    listEl.innerHTML = results.length
+      ? results
+          .map((n, i) => {
+            const where = n.parent ? n.parent.replace(/\//g, " › ") : "";
+            return `<div class="qs-item t-${n.kind}${i === active ? " active" : ""}" data-i="${i}">${ico(n.kind)}<span class="qs-name">${esc(n.name)}</span><span class="muted qs-path">${esc(where)}</span></div>`;
+          })
+          .join("")
+      : input.value.trim()
+        ? `<p class="muted qs-empty">${esc(t("qs.nothing", "No match"))}</p>`
+        : "";
+    const el = listEl.querySelector(".qs-item.active");
+    if (el) el.scrollIntoView({ block: "nearest" });
+  };
+  const close = () => {
+    if (!qsOpen) return;
+    qsOpen = false;
+    back.remove();
+  };
+  const open = (i) => {
+    const n = results[i];
+    close();
+    if (n) go(n.path);
+  };
+  input.addEventListener("input", () => {
+    active = 0;
+    draw();
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (results.length) active = (active + 1) % results.length;
+      draw();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (results.length) active = (active - 1 + results.length) % results.length;
+      draw();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      open(active);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  });
+  listEl.addEventListener("mousedown", (e) => {
+    const item = e.target.closest(".qs-item");
+    if (!item) return;
+    e.preventDefault(); // keep focus in the input
+    open(Number(item.dataset.i));
+  });
+  back.addEventListener("mousedown", (e) => {
+    if (e.target === back) close();
+  });
+  draw();
+  input.focus();
+}
+document.addEventListener("keydown", (e) => {
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (e.code !== "KeyK" && e.key.toLowerCase() !== "k") return;
+  if ($("app").hidden || document.querySelector(".modal-back:not(.qs-back)")) return;
+  e.preventDefault();
+  openQuickSearch();
+});
+
 // ---- Start ----
 async function init() {
   try {
     await refresh();
-    await go(decodeURIComponent(location.hash.slice(1)));
+    await loadPins();
+    await go(decodeURIComponent(location.hash.slice(1)), undefined, { noHistory: true });
   } catch (e) {
     /* login shown by api() on 401 */
   }

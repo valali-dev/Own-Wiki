@@ -3,14 +3,16 @@
 This document is for anyone who continues building the project (including a new Claude session or Cline).
 The core wiki is finished and runs on the home server. Section 1 is the up-to-date picture; the rest is reference.
 
-## 1. Current state (updated 2026-12-16)
+## 1. Current state (updated 2026-12-20)
 
 ### What exists
 - Core wiki: login, shelves/books/chapters/pages, CodeMirror 6 editor with live preview, search, `[[page links]]`,
   image/PDF upload by paste and drag-and-drop, Assets view, collapsible tree, optional autosave, dark/light theme, Empire theme texts.
 - Markdown extras (2026-12-16): in-page anchor links, `[[Page#Heading]]` links, Obsidian-style image sizes (see section 7).
 - Page export (2026-12-16): ZIP with the page and its files, and PDF through the browser print dialog (see section 8).
-- Backup download (`tar.gz` of `data/`) and a nightly cron backup on the server (the script is NOT part of the repo).
+- Quick access (2026-12-20): pins (button next to the search bar), "Last used" box on the home screen, quick search on **Alt+K**,
+  back button at the top left of a page (see section 14).
+- Backup download (`tar.gz` of `data/`, includes `pins.json`) and a nightly cron backup on the server (the script is NOT part of the repo).
 
 ### Known issues and open points
 1. **`[[Page#Heading]]` and `[[#Heading]]` links do not work in the browser** (browser test on the server, 2026-12-16):
@@ -22,23 +24,20 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
    special characters gets a link like `![x](Book/my image.png)`, which standard Markdown viewers reject (the ZIP entry itself is fine).
    Planned fix in `server.js`: in the rewrite loop use `info.url.slice('/files/'.length)` (keeps the original `%20`) instead of `rawRel`.
    Also rename the variable `m` in the scanner loop of that route (it shadows the request method `m`; harmless today).
-3. **Not built yet, although the commit message of `5f77848` says so**: pins, "recently visited" and the quick switcher
-   (see "Planned" below). That commit only contains the Markdown extras.
-4. **Leftovers in the repo that should be deleted** (not part of the app): `mdwiki.tar.gz` in the repo root (old snapshot),
+3. **Leftovers in the repo that should be deleted** (not part of the app): `mdwiki.tar.gz` in the repo root (old snapshot),
    `mdwiki/test/update_render_test.js` (a one-time script that would overwrite `test/render.js` with an old version, do NOT run it)
    and `mdwiki/test/write_test.js` (one-line scratch file).
-5. The Docker image broke once because a new top-level folder (`lib/`) was not copied by the `Dockerfile` (fixed 2026-12-16).
+4. The Docker image broke once because a new top-level folder (`lib/`) was not copied by the `Dockerfile` (fixed 2026-12-16).
    Lesson: every folder `server.js` needs at runtime must be listed in the `Dockerfile` (Node tests run from the source tree and do not notice).
+5. **Empire texts of static elements (`data-t`) only switch after a reload**: `applyTheme()` translates the `data-t` elements BEFORE it sets
+   `data-theme="empire"`, so `t()` still returns the default texts when the theme is switched live through "FOR THE EMPIRE". Dynamic texts
+   (actions, details, crumbs, pins, last used) switch at once. Seen in the browser test 2026-12-20, older than the quick access feature, not fixed yet.
 
 ### Planned (not built yet)
-- **Quick access** (own Cline task, English prompt): (a) pins for pages, chapters and books, shown in a "Pinned" block at the top of
-  the sidebar; (b) "Recently visited" list (about 8 pages); (c) quick switcher popup on **Alt+K** that searches page titles and jumps
-  with Enter. Do not use Ctrl+K, the editor uses it for links. Design note: store pins on the server in a non-dot file such as
-  `data/pins.json` (the backup skips dot files, and `safePath()` rejects them), so they are the same on every device.
 - Optional: drag-and-drop move in the tree (moving already works through the rename/move dialog), footnotes, math (KaTeX),
   Mermaid diagrams, HTTPS via `tailscale serve` (then `COOKIE_SECURE=true`), version history (make `data/` a Git repo).
 
-### Test status (run on commit `f73bf01` + Dockerfile fix, Linux, 2026-12-16)
+### Test status (run on the quick access change, Linux, 2026-12-20)
 | Test | Result |
 |---|---|
 | `node test/render.js` (renderer, XSS, wiki links, anchors, image sizes) | all passed |
@@ -47,6 +46,11 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 | `node test/cm6-vendor.js` | all passed |
 | `node test/app-lint.js` | OK |
 | `node test/smoke.js` (server API, security, export, page export, sessions) | 69 passed, 0 failed |
+| `node test/pins.js` (pins API, validation, rename/delete keep pins in step) | 19 passed, 0 failed |
+
+Browser test with Playwright/Chromium against a local server (2026-12-20): back button (with and without history), pin/unpin, pins menu
+and click, quick search (empty list = last used, typing, Enter, "No match", Esc), "Last used" box and click, rename keeps pin and last used,
+Empire texts of the new elements. No JavaScript errors. NOT yet tested on the home server (Docker).
 
 On Windows `smoke.js` has exactly 2 expected failures in the section "Sessions + restart": the test stops the server with
 `srv.kill()`, a hard kill on Windows (no SIGTERM), so the graceful shutdown that writes `.sessions.json` never runs.
@@ -90,7 +94,7 @@ GUIDE.md, README.md    only in the repo root, there is no copy in mdwiki/ (do no
 mdwiki/server.js       backend (Node standard library only)
 mdwiki/lib/zip.js      ZIP writer used by GET /api/export-page
 mdwiki/public/         index.html, app.js, cm-editor.js, style.css, img/, vendor/ (marked, cm6)
-mdwiki/test/           render.js, assets.js, zip.js, cm6-vendor.js, app-lint.js, smoke.js
+mdwiki/test/           render.js, assets.js, zip.js, cm6-vendor.js, app-lint.js, smoke.js, pins.js
 mdwiki/tools/          fetch-cm6.mjs
 mdwiki/Dockerfile, docker-compose.yml, .env.example, .dockerignore
 temp-files/            scratch only, ignored by git: portable Node.js v22.14.0 and test logs
@@ -345,6 +349,8 @@ The console prints `mdwiki running on port ...`; open that address in the browse
 | POST | `/api/upload?name=x.png` | Upload image or PDF (raw data in the body) |
 | GET | `/api/export` | Backup: data folder as `.tar.gz` (without `.sessions.json`) |
 | GET | `/api/export-page?path=` | Export one page as a `.zip` (the page plus the `/files/` files it uses) |
+| GET | `/api/pins` | `{pins: [paths]}` (empty list if `data/pins.json` is missing) |
+| PUT | `/api/pins` | `{pins: [paths]}` replace the pin list (validated, see section 14) |
 | GET | `/files/assets/x.png` | Serve file (never `.md`) |
 
 ## 12. Assets view
@@ -370,7 +376,7 @@ Run from the repo root with the portable Node (Node is not on PATH), for example
 & '...\temp-files\node\node-v22.14.0-win-x64\node.exe' mdwiki\test\render.js
 ```
 
-The same for `assets.js`, `zip.js`, `cm6-vendor.js`, `app-lint.js` and `smoke.js` (results: see section 1).
+The same for `assets.js`, `zip.js`, `cm6-vendor.js`, `app-lint.js`, `smoke.js` and `pins.js` (results: see section 1).
 
 - `test/render.js` runs the real `md()` and `resolveWikiLink` block of `app.js` (between `// ---- Markdown ----` and `// ---- end Markdown ----`) with a test index
   (`globalThis.index`, `globalThis.sel`). It covers Markdown features, XSS attempts, wiki links (plain, label, missing, same name in two books, path form, code span, XSS, same-book preference, trimmed spaces,
@@ -386,3 +392,39 @@ Rules for tests and AI helpers:
 - Do not leave throwaway scripts (`fix_*.js`, `test_extension*.js`, `update_*_test.js`) in the repo. Use `temp-files/scratch/` and delete them afterwards.
 - Do not claim tests that were not run, and say so when something needs a browser.
 - Never open `public/vendor/` in an AI session (large minified files).
+
+## 14. Quick access: pins, last used, quick search, back button (added 2026-12-20)
+
+### Pins
+- Stored on the server in **`data/pins.json`** (a JSON array of wiki paths, in pin order), so they are the same on every device. It is NOT a dot file,
+  so the backup includes it. `buildTree()` and the search only list folders and `.md` files, so the file never shows up in the wiki.
+- `GET /api/pins` returns `{pins}`; `PUT /api/pins` with `{pins: [...]}` replaces the list. `cleanPins()` in `server.js` rejects non-arrays, non-strings,
+  empty strings, strings over 1000 characters, anything `safePath()` rejects (`..`, dot files) and more than 200 entries (all `400`); duplicates are removed.
+  Written atomically (temp file + rename).
+- `POST /api/rename` and `DELETE /api/item` keep the pins in step on the server (`renamePins()`, `deletePins()`): a folder change also covers every
+  pin inside it. A pin whose item is gone some other way is simply not shown (the frontend filters by `index`).
+- Frontend: button `#pinsBtn` right of the search bar opens `#pinsMenu` (`renderPinsMenu()`: icon, name, parent path; empty text `pins.empty`).
+  The Actions panel has `#pin`, its text is set in `renderActions()` ("Pin" / "Unpin"). It has no `data-t` on purpose, because `renderActions()` sets the text.
+  The menu closes on any click outside, like the account menu.
+
+### Last used
+- Only on the home screen, as one box below the shelves (`recentBoxHtml()` in `showHome()`). Stored per browser in `localStorage` (`recentPages`, max 8, newest first).
+- `showPage()` calls `rememberRecent()`. Pages that no longer exist are skipped. After a rename the paths are updated with `remapPath()`.
+
+### Quick search (Alt+K)
+- `openQuickSearch()`: a dialog with an input; it searches the names and paths of all pages, chapters, books and shelves in `index`
+  (every word must appear in the path; name start > name contains > path only; pages before folders; max 20). Empty input shows the last used pages.
+- Arrow keys select, Enter opens through `go()` (so the unsaved-changes prompt still works), Esc or a click next to it closes.
+- **Not Ctrl+K**, the editor uses it for links. The global handler ignores Alt+K while another dialog is open; AltGr (Ctrl+Alt) does not trigger it.
+
+### Back button
+- `renderPageView()` puts `#backBtn` at the top left of a page (hidden in print). `goBack()` uses the in-app history `navStack`, not the browser history
+  (`chrome()` uses `replaceState`, so the browser history does not grow).
+- `go()` pushes the current location before it navigates (max 50). `go(path, anchor, { noHistory: true })` skips that; it is used by the back button,
+  on start-up and after rename. Entries that no longer exist are skipped.
+- With no usable history the button goes one level up (chapter/book/shelf of the page, or home). List views and search results set `sel = ""`,
+  so "back" from a page opened there goes to the home screen.
+
+### Texts
+- All new texts are English with an `EMPIRE_TEXT` entry: `pins.title`, `pins.empty`, `act.pin`, `act.unpin`, `recent.title`, `qs.placeholder`, `qs.nothing`, `qs.hint`, `act.back`.
+

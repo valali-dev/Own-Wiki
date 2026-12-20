@@ -114,6 +114,55 @@ async function search(q) {
   return results;
 }
 
+// ---------- Pins ----------
+// Pinned pages/folders live in DATA_DIR/pins.json (NOT a dot file, so the backup includes it;
+// buildTree() and search only list folders and .md files, so it never shows up in the wiki).
+const PINS_FILE = path.join(DATA_DIR, 'pins.json');
+const MAX_PINS = 200;
+async function readPins() {
+  try {
+    const v = JSON.parse(await fsp.readFile(PINS_FILE, 'utf8'));
+    return Array.isArray(v) ? v.filter(x => typeof x === 'string') : [];
+  } catch { return []; }
+}
+async function writePins(list) {
+  const tmp = PINS_FILE + '.tmp-' + process.pid;
+  await fsp.writeFile(tmp, JSON.stringify(list, null, 2), 'utf8');
+  await fsp.rename(tmp, PINS_FILE);
+}
+// Validate a list sent by the browser: strings only, each a valid wiki path, no duplicates.
+function cleanPins(list) {
+  if (!Array.isArray(list)) throw httpErr(400, 'pins must be an array');
+  const out = [];
+  for (const x of list) {
+    if (typeof x !== 'string' || !x || x.length > 1000) throw httpErr(400, 'Invalid pin');
+    const rel = x.split('/').filter(Boolean).join('/');
+    if (safePath(rel) === DATA_DIR) throw httpErr(400, 'Invalid pin');
+    if (!out.includes(rel)) out.push(rel);
+  }
+  if (out.length > MAX_PINS) throw httpErr(400, 'Too many pins');
+  return out;
+}
+const normRel = r => String(r).split('/').filter(Boolean).join('/');
+// Keep pins in step with rename/move and delete (a folder change also covers everything inside).
+async function renamePins(from, to) {
+  from = normRel(from); to = normRel(to);
+  const pins = await readPins();
+  let changed = false;
+  const next = pins.map(x => {
+    if (x === from) { changed = true; return to; }
+    if (x.startsWith(from + '/')) { changed = true; return to + x.slice(from.length); }
+    return x;
+  });
+  if (changed) await writePins([...new Set(next)]);
+}
+async function deletePins(rel) {
+  rel = normRel(rel);
+  const pins = await readPins();
+  const next = pins.filter(x => x !== rel && !x.startsWith(rel + '/'));
+  if (next.length !== pins.length) await writePins(next);
+}
+
 // ---------- HTTP helpers ----------
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
@@ -230,6 +279,15 @@ async function handle(req, res) {
     return send(res, 200, { ok: true });
   }
 
+  // Pins (shared by every device): GET returns the list, PUT replaces it.
+  if (p === '/api/pins' && m === 'GET') return send(res, 200, { pins: await readPins() });
+  if (p === '/api/pins' && m === 'PUT') {
+    const { pins } = await readJson(req);
+    const list = cleanPins(pins);
+    await writePins(list);
+    return send(res, 200, { ok: true, pins: list });
+  }
+
   if (p === '/api/page' && m === 'GET') {
     const rel = url.searchParams.get('path') || ''; requireMd(rel);
     const text = await fsp.readFile(safePath(rel), 'utf8').catch(() => { throw httpErr(404, 'Page not found'); });
@@ -257,6 +315,7 @@ async function handle(req, res) {
     if (fs.existsSync(b)) throw httpErr(409, 'Target already exists');
     await fsp.mkdir(path.dirname(b), { recursive: true });
     await fsp.rename(a, b);
+    await renamePins(from, to).catch(e => console.error('Could not update pins:', e.message));
     return send(res, 200, { ok: true });
   }
   if (p === '/api/item' && m === 'DELETE') {
@@ -264,6 +323,7 @@ async function handle(req, res) {
     const abs = safePath(rel);
     if (abs === DATA_DIR) throw httpErr(400, 'Invalid');
     await fsp.rm(abs, { recursive: true, force: true });
+    await deletePins(rel).catch(e => console.error('Could not update pins:', e.message));
     return send(res, 200, { ok: true });
   }
   // Image upload: raw data in the body, file name in the query (?name=image.png). Ends up in assets/.
