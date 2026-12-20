@@ -39,9 +39,9 @@ function uiDialog({ message, input, value, ok = "OK", cancel = "Cancel", danger 
     if (inp) { inp.focus(); inp.select(); } else wrap.querySelector('[data-r="ok"]').focus();
   });
 }
-const uiPrompt = (message, value) => uiDialog({ message, input: true, value });
-const uiConfirm = (message, { danger = false } = {}) => uiDialog({ message, ok: danger ? t("dialog.ok", "Delete") : t("dialog.ok", "OK"), cancel: t("dialog.cancel", "Cancel"), danger });
-const uiAlert = (message) => uiDialog({ message, alertOnly: true, ok: t("dialog.ok", "OK") });
+const uiPrompt = (message, value) => uiDialog({ message, input: true, value, ok: t("dialog.ok"), cancel: t("dialog.cancel") });
+const uiConfirm = (message, { danger = false } = {}) => uiDialog({ message, ok: danger ? t("dialog.delete") : t("dialog.ok"), cancel: t("dialog.cancel"), danger });
+const uiAlert = (message) => uiDialog({ message, alertOnly: true, ok: t("dialog.ok") });
 
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -57,124 +57,172 @@ const ICON = {
   chapter: "i-chapter",
   page: "i-page",
 };
-const LABEL = {
-  shelf: "Shelf",
-  shelfPlural: "Shelves",
-  book: "Book",
-  bookPlural: "Books",
-  chapter: "Chapter",
-  chapterPlural: "Chapters",
-  page: "Page",
-  pagePlural: "Pages",
-};
-// Empire theme translations
-const EMPIRE_TEXT = {
-  // Level names
-  "level.shelf": "Sector",
-  "level.book": "Archive",
-  "level.chapter": "Division",
-  "level.page": "Dossier",
-  "level.shelf.plural": "Sectors",
-  "level.book.plural": "Archives",
-  "level.chapter.plural": "Divisions",
-  "level.page.plural": "Dossiers",
-  // Login
-  "login.submit": "Identify",
-  "pw.placeholder": "Imperial access code",
-  // Search
-  "search.placeholder": "Search the archives…",
-  // Auth state
-  "auth.denied": "Access denied",
-  // Navigation
+// ---- Texts ----
+// EVERY visible text of the app is listed here with its English default. Themes can override any of them
+// (theme file "texts"); a text a theme does not set falls back to this default. Use t("key") in the code,
+// tf("key", {name: ...}) for texts with {placeholders}. test/texts.js checks that every key used exists here.
+const DEFAULT_TEXT = {
+  // App and login
   "logo.title": "Grimoire",
+  "logo.home": "Home",
+  "pw.placeholder": "Password",
+  "login.submit": "Log in",
+  "auth.denied": "Not logged in",
+  "error.status": "Error {status}",
+  // Top bar and account menu
+  "search.placeholder": "Search…",
+  "pins.title": "Pinned",
+  "pins.empty": "Nothing pinned yet. Use “Pin” on the right.",
   "nav.shelves": "Shelves",
   "nav.books": "Books",
   "nav.chapters": "Chapters",
   "nav.assets": "Assets",
-  "assets.title": "Assets",
-  "assets.copy": "Copy Markdown link",
-  "assets.delete": "Eliminate",
-  "assets.confirmDelete": "Eliminate {name}? Pages that use it will show a broken image. This cannot be undone.",
-  "assets.copied": "Copy confirmed.",
-  "assets.empty": "No archives yet. Drop images here.",
-  // Breadcrumbs
-  "crumbs.home": "Command",
-  // Side titles
-  "side.nav": "Navigation",
-  "side.details": "Intel",
-  "side.actions": "Orders",
-  // Account menu
-  "acct.downloadBackup": "Secure the archives",
-  "acct.logout": "Stand down",
-  // Editor
-  "editor.noPage": "No page open",
-  "editor.save": "Confirm",
-  "editor.close": "Dismiss",
-  // Actions
-  "act.edit": "Revise",
-  "act.newPage": "New dossier",
-  "act.rename": "Reassign",
-  "act.delete": "Eliminate",
-  "act.exportMd": "Extract dossier (ZIP)",
-  "act.exportPdf": "Print dossier (PDF)",
-  // View
-  "view.noPage": "No dossier open",
-  // Dialog buttons
-  "dialog.ok": "Acknowledged",
-  "dialog.cancel": "Abort",
-  // Details labels
+  "nav.search": "Search",
+  "acct.title": "Account",
+  "acct.themes": "Manage themes…",
+  "acct.downloadBackup": "Download backup",
+  "acct.logout": "Log out",
+  // Levels
+  "level.shelf": "Shelf",
+  "level.book": "Book",
+  "level.chapter": "Chapter",
+  "level.page": "Page",
+  "level.shelf.plural": "Shelves",
+  "level.book.plural": "Books",
+  "level.chapter.plural": "Chapters",
+  "level.page.plural": "Pages",
+  // Breadcrumbs, side panels, details
+  "crumbs.home": "Home",
+  "side.nav": "Shelves",
+  "side.details": "Details",
+  "side.actions": "Actions",
   "details.type": "Type",
   "details.name": "Name",
   "details.path": "Path",
   "details.words": "Words",
   "details.contains": "Contains",
-  // Confirm messages
-  "confirm.delete": "Eliminate {path}{folderSuffix}? This cannot be undone.",
-  "confirm.discard": "Unsaved changes will be destroyed. Proceed?",
-  // Prompts
-  "prompt.newPage": "Name the new dossier (in {ctx}):",
-  "prompt.newPage.root": "Name the new dossier:",
-  "prompt.newFolder": "Name the new {what} (in {ctx}):",
-  "prompt.newFolder.root": "Name the new {what}:",
-  "prompt.rename": "New designation (reassign):",
-  // Status
-  "status.unsaved": "Pending",
-  "status.saved": "Confirmed {time}",
-  "status.saving": "Processing...",
-  "status.autosaveFailed": "Transmission failed",
-  "status.preparingBackup": "Securing the archives...",
-  "status.preparingExport": "Preparing extraction...",
-  "status.uploading": "Transmitting...",
-  "status.closeEditorToSearch": "Dismiss the editor to search",
-  // Search results
-  "search.nothingFound": "Sector not found.",
-  "nav.search": "Search",
-  // Empty states
-  "empty.noShelves": "No sectors under Imperial control.",
-  "empty.nothingHere": "No sectors established. Use “New sector” to begin.",
-  "empty.folder": "Empty. Issue orders on the right to add content.",
-  "empty.page": "This dossier is empty. Select “Revise” to write.",
-  // Wiki link missing
-  "wikilink.missing": "Dossier not found",
-  // Pins, last used, quick search, back button
-  "pins.title": "Priority targets",
-  "pins.empty": "No priority targets marked. Use “Mark target” on the right.",
-  "act.pin": "Mark target",
-  "act.unpin": "Clear target",
-  "recent.title": "Recent operations",
-  "qs.placeholder": "Locate dossier…",
-  "qs.nothing": "No records found.",
-  "qs.hint": "↑↓ select · Enter open · Esc abort",
-  "act.back": "Retreat",
-  "status.useAltS": "Use Alt+S to confirm",
+  "count.folder": "{n} folder",
+  "count.folders": "{n} folders",
+  "count.page": "{n} page",
+  "count.pages": "{n} pages",
+  "count.empty": "empty",
+  "tree.empty": "Empty",
+  "tree.expand": "Expand",
+  "tree.collapse": "Collapse",
+  // Actions
+  "act.edit": "Edit",
+  "act.newPage": "New page",
+  "act.newFolder": "New {kind}",
+  "act.rename": "Rename / Move",
+  "act.pin": "Pin",
+  "act.unpin": "Unpin",
+  "act.exportMd": "Export Markdown (ZIP)",
+  "act.exportPdf": "Export PDF",
+  "act.delete": "Delete",
+  "act.back": "Back",
+  // Views and empty states
+  "view.noPage": "No page open",
+  "empty.nothingHere": "Nothing here yet. Use “New shelf” on the right to start.",
+  "empty.noShelves": "No shelves yet.",
+  "empty.noBooks": "No books yet.",
+  "empty.noChapters": "No chapters yet.",
+  "empty.folder": "Empty. Use the actions on the right to add something.",
+  "empty.page": "This page is empty. Click “Edit” to write.",
+  "recent.title": "Last used",
+  "search.title": "Search: {q}",
+  "search.nothingFound": "Nothing found",
+  "wikilink.missing": "Page not found",
+  // Editor
+  "editor.noPage": "No page open",
+  "editor.modeMd": "Markdown",
+  "editor.modeSplit": "Markdown + Preview",
+  "editor.autosaveOn": "Autosave: on",
+  "editor.autosaveOff": "Autosave: off",
+  "editor.autosaveTitle": "Toggle autosave",
+  "editor.save": "Save",
+  "editor.saveTitle": "Save and close (Alt+S saves and stays in the editor)",
+  "editor.close": "Close",
+  // Status line
+  "status.unsaved": "Unsaved",
+  "status.saved": "Saved {time}",
+  "status.saving": "Saving...",
+  "status.autosaveFailed": "Autosave failed",
+  "status.preparingBackup": "Preparing backup...",
+  "status.preparingExport": "Preparing export...",
+  "status.uploading": "Uploading...",
+  "status.closeEditorToSearch": "Close the editor to search",
+  "status.useAltS": "Use Alt+S to save",
+  // Dialogs
+  "dialog.ok": "OK",
+  "dialog.cancel": "Cancel",
+  "dialog.delete": "Delete",
+  "confirm.delete": "Really delete: {path}{folderSuffix}?",
+  "confirm.deleteFolderSuffix": " (including everything inside)",
+  "confirm.discard": "Discard unsaved changes?",
+  "prompt.newPage": "Name of the new page (in {ctx}):",
+  "prompt.newPage.root": "Name of the new page:",
+  "prompt.newFolder": "Name of the new {what} (in {ctx}):",
+  "prompt.newFolder.root": "Name of the new {what}:",
+  "prompt.rename": "New path (rename or move):",
+  // Quick search
+  "qs.placeholder": "Jump to a page…",
+  "qs.nothing": "No match",
+  "qs.hint": "↑↓ select · Enter open · Esc close",
+  // Assets, uploads, export
+  "assets.title": "Assets",
+  "assets.copy": "Copy Markdown link",
+  "assets.delete": "Delete",
+  "assets.confirmDelete": "Delete {name}? Pages that use it will show a broken image. This cannot be undone.",
+  "assets.copied": "Copied",
+  "assets.copyFailed": "Copying to clipboard failed",
+  "assets.empty": "No assets yet. Drop images here.",
+  "upload.typeNotAllowed": "File type “{ext}” not allowed. Allowed: png, jpg, jpeg, gif, webp, svg, pdf",
+  "upload.unknownType": "unknown",
+  "upload.failed": "Upload failed (status {status})",
+  "export.failed": "Export failed: {error}",
+  "export.failedStatus": "Export failed (status {status})",
+  // Themes
+  "themes.title": "Themes",
+  "themes.intro": "A theme changes the colours and the texts of the wiki. Drop a theme file (.json) here or choose one, then install it to pick it in the account menu.",
+  "themes.choose": "Choose file",
+  "themes.template": "Download template",
+  "themes.drop": "Drop a theme file (.json) here.",
+  "themes.builtin": "Built-in",
+  "themes.installed": "Installed",
+  "themes.notInstalled": "Not installed",
+  "themes.active": "Active",
+  "themes.use": "Use",
+  "themes.install": "Install",
+  "themes.uninstall": "Uninstall",
+  "themes.delete": "Delete",
+  "themes.version": "Version {version}",
+  "themes.confirmDelete": "Delete the theme {name}? The file is removed from the server.",
+  "themes.added": "Theme “{name}” saved. Click “Install” to use it.",
+  "themes.notJson": "{file} is not a theme file (.json).",
+  "themes.light": "Light",
+  "themes.dark": "Dark",
 };
+// Colours a theme can set, with the CSS variable each one controls (defaults: :root and [data-theme="dark"] in style.css).
+const THEME_COLORS = {
+  bg: "--bg", panel: "--panel", fg: "--fg", muted: "--muted", line: "--line", hover: "--hover",
+  accent: "--accent", accentFg: "--accent-fg", head: "--head", headText: "--head-text", danger: "--danger", code: "--code",
+  shelf: "--c-shelf", book: "--c-book", chapter: "--c-chapter", page: "--c-page",
+  link: "--link", headLine: "--head-line", tableHead: "--th-bg", tableHeadText: "--th-fg", codeLine: "--pre-line",
+};
+// Default colours of the built-in themes (must match style.css, checked by test/texts.js); used for the template and the swatches.
+const BUILTIN_COLORS = {
+  light: { bg: "#f3f4f6", panel: "#ffffff", fg: "#1f2937", muted: "#6b7280", line: "#e2e5ea", hover: "#eef1f6", accent: "#2563eb", accentFg: "#ffffff",
+    head: "#1d4ed8", headText: "#1d4ed8", danger: "#dc2626", code: "#eef1f6", shelf: "#0d9488", book: "#2563eb", chapter: "#c026d3", page: "#16a34a",
+    link: "#2563eb", headLine: "#1d4ed8", tableHead: "transparent", tableHeadText: "#1f2937", codeLine: "transparent" },
+  dark: { bg: "#0f1218", panel: "#171b22", fg: "#e5e7eb", muted: "#9aa3b2", line: "#272d38", hover: "#1f2530", accent: "#4c8dff", accentFg: "#ffffff",
+    head: "#142a5c", headText: "#7db0ff", danger: "#f87171", code: "#1f2530", shelf: "#2dd4bf", book: "#60a5fa", chapter: "#e879f9", page: "#4ade80",
+    link: "#4c8dff", headLine: "#142a5c", tableHead: "transparent", tableHeadText: "#e5e7eb", codeLine: "transparent" },
+};
+// The custom theme in use (null = built-in light/dark). var, not let: t() may run before this line in tests.
+var activeTheme = null;
 // Helper to get plural level name
 function levelName(kind, plural = false) {
-  const key = plural ? `level.${kind}.plural` : `level.${kind}`;
-  const defaultLabel = plural ? LABEL[`${kind}Plural`] : LABEL[kind];
-  // Never return undefined: if LABEL has no entry, capitalize the kind itself
-  const fallback = kind.charAt(0).toUpperCase() + kind.slice(1);
-  return t(key, defaultLabel ?? fallback);
+  return t(plural ? `level.${kind}.plural` : `level.${kind}`);
 }
 const ico = (k) => `<svg><use href="#${ICON[k]}"/></svg>`;
 const store = {
@@ -334,6 +382,9 @@ let sel = "",
   pageContent = "",
   editing = false,
   dirty = false;
+// The function that draws the current view (re-run after a theme change, so its texts switch at once)
+let currentRender = null,
+  currentListLabel;
 // Pinned paths (stored on the server in data/pins.json, same on every device)
 let pins = [];
 // Last used pages (this browser only), newest first
@@ -397,10 +448,10 @@ async function apiRaw(method, url, body) {
   const r = await fetch(url, opt);
   if (r.status === 401 && url !== "/api/login") {
     showLogin();
-    throw new Error(t("auth.denied", "Not logged in"));
+    throw new Error(t("auth.denied"));
   }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || "Error " + r.status);
+  if (!r.ok) throw new Error(data.error || tf("error.status", { status: r.status }));
   return data;
 }
 const setStatus = (t) => {
@@ -411,16 +462,20 @@ const setStatus = (t) => {
 // Rendered with "marked" (public/vendor/marked.umd.js, served locally so it works offline).
 // Safety rules (do not remove): raw HTML in the text is ESCAPED, never rendered,
 // and link/image addresses must pass safeUrl() (no javascript:, data:, vbscript: ...).
-// Empire theme translation helper (also used in tests where document/EMPIRE_TEXT not available)
+// Text lookup: the active theme's text, else the default from DEFAULT_TEXT, else defaultText (test/render.js runs
+// this block without DEFAULT_TEXT). Theme texts never contain < > " ` (checked by the server).
 function t(key, defaultText) {
   try {
-    if (typeof document !== "undefined" && document.documentElement?.dataset?.theme === "empire" && EMPIRE_TEXT[key]) {
-      return EMPIRE_TEXT[key];
-    }
+    if (activeTheme && activeTheme.texts && typeof activeTheme.texts[key] === "string") return activeTheme.texts[key];
+    if (DEFAULT_TEXT[key] !== undefined) return DEFAULT_TEXT[key];
   } catch (e) {
-    // EMPIRE_TEXT not defined (test context)
+    // activeTheme / DEFAULT_TEXT not defined (test context)
   }
-  return defaultText;
+  return defaultText !== undefined ? defaultText : key;
+}
+// t() with {placeholders}: tf("status.saved", { time: "10:00" })
+function tf(key, vars = {}) {
+  return t(key).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 }
 function safeUrl(u) {
   u = String(u || "").trim();
@@ -753,12 +808,12 @@ $("logout").onclick = async () => {
 };
 $("downloadBackup").onclick = async () => {
   const previousStatus = $("status").textContent;
-  setStatus(t("status.preparingBackup", "Preparing backup..."));
+  setStatus(t("status.preparingBackup"));
   try {
     const res = await busyFetch("/api/export", { credentials: "include" });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      const message = data.error || "Export failed (status " + res.status + ")";
+      const message = data.error || tf("export.failedStatus", { status: res.status });
       await uiAlert(message);
       return;
     }
@@ -773,10 +828,10 @@ $("downloadBackup").onclick = async () => {
     a.remove();
     URL.revokeObjectURL(url);
   } catch (e) {
-    await uiAlert("Export failed: " + e.message);
+    await uiAlert(tf("export.failed", { error: e.message }));
   } finally {
     // Restore status only if it still says "Preparing backup..."
-    const preparingText = t("status.preparingBackup", "Preparing backup...");
+    const preparingText = t("status.preparingBackup");
     if ($("status").textContent === preparingText) {
       setStatus(previousStatus);
     }
@@ -790,12 +845,12 @@ $("downloadBackup").onclick = async () => {
 $("exportMd").onclick = async () => {
   if (!sel) return;
   const previousStatus = $("status").textContent;
-  setStatus(t("status.preparingExport", "Preparing export..."));
+  setStatus(t("status.preparingExport"));
   try {
     const res = await busyFetch("/api/export-page?path=" + encodeURIComponent(sel), { credentials: "include" });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      const message = data.error || "Export failed (status " + res.status + ")";
+      const message = data.error || tf("export.failedStatus", { status: res.status });
       await uiAlert(message);
       return;
     }
@@ -815,9 +870,9 @@ $("exportMd").onclick = async () => {
     a.remove();
     URL.revokeObjectURL(url);
   } catch (e) {
-    await uiAlert("Export failed: " + e.message);
+    await uiAlert(tf("export.failed", { error: e.message }));
   } finally {
-    const preparingText = t("status.preparingExport", "Preparing export...");
+    const preparingText = t("status.preparingExport");
     if ($("status").textContent === preparingText) setStatus(previousStatus);
   }
 };
@@ -846,69 +901,95 @@ $("acctBtn").onclick = (e) => {
 document.addEventListener("click", () => {
   $("acctMenu").hidden = true;
 });
-// Store for original texts to restore when leaving empire
-const originalTexts = new Map();
-let staticTranslated = false;
-function applyTheme(theme) {
-  const isEmpire = theme === "empire";
-  // Set the theme FIRST: t() below only returns Empire texts when data-theme is already "empire"
-  // (before 2026-12-20 the static texts only switched after a reload).
-  document.documentElement.dataset.theme = theme;
-  // Favicon: the Grimoire book everywhere, the Imperial emblem in the Empire theme
-  const fav = document.getElementById("favicon");
-  if (fav) fav.href = isEmpire ? "img/favicon.svg" : "img/grimoire-favicon.svg";
-
-  if (!isEmpire && staticTranslated) {
-    // Leaving empire: restore original texts
-    for (const [el, data] of originalTexts) {
-      if (data.attr === "textContent") {
-        el.textContent = data.value;
-      } else if (data.attr === "placeholder") {
-        el.placeholder = data.value;
-      } else if (data.attr === "title") {
-        el.title = data.value;
-      }
-    }
-    originalTexts.clear();
-    staticTranslated = false;
-  } else if (isEmpire && !staticTranslated) {
-    // Entering empire: store originals and apply translations
-    document.querySelectorAll("[data-t]").forEach((el) => {
-      const key = el.dataset.t;
-      if (key) {
-        if (el.tagName === "INPUT" && el.hasAttribute("placeholder")) {
-          originalTexts.set(el, { attr: "placeholder", value: el.placeholder });
-          el.placeholder = t(key, el.placeholder);
-        } else if (el.hasAttribute("title")) {
-          originalTexts.set(el, { attr: "title", value: el.title });
-          el.title = t(key, el.title);
-        } else {
-          originalTexts.set(el, { attr: "textContent", value: el.textContent });
-          el.textContent = t(key, el.textContent);
-        }
-      }
-    });
-    staticTranslated = true;
+// ---- Themes: colours and texts ----
+// Built-in: "dark" and "light" (style.css). Custom themes come from the server (GET /api/themes); only installed ones
+// can be picked. The choice is stored per browser ("theme"); "themeCache" lets the inline script in index.html
+// apply a custom theme before the page is drawn (no flash of the wrong colours).
+let serverThemes = []; // all uploaded themes, with .installed
+const BUILTIN_THEMES = ["dark", "light"];
+const builtinName = (id) => t(id === "light" ? "themes.light" : "themes.dark");
+// CSS for a custom theme: only screen (print keeps its light look) and only the colours the theme sets.
+function themeCss(theme) {
+  const lines = [];
+  for (const [k, cssVar] of Object.entries(THEME_COLORS)) {
+    const v = theme.colors && theme.colors[k];
+    if (typeof v === "string" && v) lines.push(`${cssVar}:${v}`);
   }
-
-  store.set("theme", theme);
-  $("themeToggle").textContent =
-    theme === "empire" ? "Leave the Empire" : theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
-
-  // Re-render dynamic UI parts that use t() only when app is visible
-  // (avoids TDZ errors during initial load before chain/all/ctxFolder are defined)
+  return `@media screen{html.custom-theme{${lines.join(";")}}}`;
+}
+// Put every static text of index.html in place: data-t (text), data-t-title (tooltip), data-t-ph (placeholder).
+function applyStaticTexts() {
+  for (const el of document.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
+  for (const el of document.querySelectorAll("[data-t-title]")) {
+    el.title = t(el.dataset.tTitle);
+    if (el.hasAttribute("aria-label")) el.setAttribute("aria-label", el.title);
+  }
+  for (const el of document.querySelectorAll("[data-t-ph]")) el.placeholder = t(el.dataset.tPh);
+  document.title = t("logo.title");
+}
+function applyTheme(id) {
+  const root = document.documentElement;
+  let styleEl = document.getElementById("themeStyle");
+  const custom = BUILTIN_THEMES.includes(id) ? null : serverThemes.find((x) => x.id === id && x.installed) || null;
+  if (!BUILTIN_THEMES.includes(id) && !custom) id = "dark"; // unknown or uninstalled theme
+  activeTheme = custom;
+  if (custom) {
+    if (!styleEl) {
+      styleEl = document.createElement("style");
+      styleEl.id = "themeStyle";
+      document.head.appendChild(styleEl);
+    }
+    const css = themeCss(custom);
+    styleEl.textContent = css;
+    root.dataset.theme = custom.base === "light" ? "light" : "dark";
+    root.classList.add("custom-theme");
+    store.setJson("themeCache", { id, base: root.dataset.theme, css });
+  } else {
+    if (styleEl) styleEl.textContent = "";
+    root.classList.remove("custom-theme");
+    root.dataset.theme = id;
+  }
+  store.set("theme", id);
+  applyStaticTexts();
+  updateAutosaveButton();
+  renderThemeMenu();
+  // Re-render the dynamic parts (texts from t()) when the app is visible
   if (!$("app").hidden) {
-    renderNav();
-    renderDetails();
-    renderActions();
-    renderCrumbs();
+    chrome(currentListLabel);
+    if (!editing && currentRender) currentRender();
   }
 }
-$("themeToggle").onclick = () =>
-  applyTheme(
-    document.documentElement.dataset.theme === "dark" ? "light" : "dark",
-  );
-applyTheme(document.documentElement.dataset.theme || "dark");
+const currentThemeId = () => store.get("theme") || "dark";
+async function loadThemes() {
+  try {
+    const d = await api("GET", "/api/themes");
+    serverThemes = Array.isArray(d.themes) ? d.themes : [];
+  } catch (e) {
+    serverThemes = [];
+  }
+}
+// Theme list in the account menu: built-in themes plus the installed ones; the active one is marked.
+function renderThemeMenu() {
+  const cur = document.documentElement.classList.contains("custom-theme") && activeTheme ? activeTheme.id : document.documentElement.dataset.theme;
+  const items = [
+    ...BUILTIN_THEMES.map((id) => ({ id, name: builtinName(id) })),
+    ...serverThemes.filter((x) => x.installed).map((x) => ({ id: x.id, name: x.name })),
+  ];
+  $("themeList").innerHTML = items
+    .map((x) => `<button data-theme-id="${esc(x.id)}" class="theme-item${x.id === cur ? " on" : ""}">${esc(x.name)}</button>`)
+    .join("");
+}
+$("themeList").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-theme-id]");
+  if (!b) return;
+  e.stopPropagation();
+  applyTheme(b.dataset.themeId);
+});
+$("openThemes").onclick = async () => {
+  $("acctMenu").hidden = true;
+  if (await leaveEditor()) showThemes();
+};
+applyStaticTexts();
 
 // ---- Tree data ----
 function buildIndex(nodes, depth, parent) {
@@ -946,7 +1027,7 @@ const all = () => [...index.values()];
 // ---- Navigation / views ----
 async function leaveEditor() {
   if (!editing) return true;
-  if (dirty && !await uiConfirm(t("confirm.discard", "Discard unsaved changes?"))) return false;
+  if (dirty && !await uiConfirm(t("confirm.discard"))) return false;
   editing = false;
   dirty = false;
   cancelAutosave();
@@ -1005,6 +1086,7 @@ const setView = (html) => {
   // The back button and the "Last used" box are only shown by the views that need them
   $("viewBar").hidden = true;
   $("recentBox").hidden = true;
+  $("layout").classList.remove("wide"); // only the Themes view uses the full width
   $("content").scrollTop = 0;
 };
 const sub = (n, withPath) => {
@@ -1012,11 +1094,11 @@ const sub = (n, withPath) => {
   const f = n.children.filter((c) => c.type === "folder").length,
     p = n.children.length - f;
   const bits = [];
-  if (f) bits.push(f + (f === 1 ? " folder" : " folders"));
-  if (p) bits.push(p + (p === 1 ? " page" : " pages"));
+  if (f) bits.push(tf(f === 1 ? "count.folder" : "count.folders", { n: f }));
+  if (p) bits.push(tf(p === 1 ? "count.page" : "count.pages", { n: p }));
   return esc(
     (withPath && n.parent ? n.parent.replace(/\//g, " › ") + " · " : "") +
-      (bits.join(", ") || "empty"),
+      (bits.join(", ") || t("count.empty")),
   );
 };
 const cards = (nodes, withPath) =>
@@ -1032,13 +1114,14 @@ const title = (kind, text) =>
   `<h1 class="vh">${ico(kind)}<span>${esc(text)}</span></h1>`;
 
 function showHome() {
+  currentRender = showHome;
   sel = "";
   const top = tree;
   setView(
-    title("shelf", "Grimoire") +
+    title("shelf", t("logo.title")) +
       (top.length
         ? cards(top)
-        : `<p class="muted">${esc(t("empty.nothingHere", 'Nothing here yet. Use “New shelf” on the right to start.'))}</p>`),
+        : `<p class="muted">${esc(t("empty.nothingHere"))}</p>`),
   );
   renderRecentBox();
   chrome();
@@ -1062,7 +1145,7 @@ function renderRecentBox() {
   $("recentBox").hidden = !list.length;
   if (!list.length) return;
   $("recentBox").innerHTML =
-    `<h2 class="vh">${ico("page")}<span>${esc(t("recent.title", "Last used"))}</span></h2><div class="recent-list">` +
+    `<h2 class="vh">${ico("page")}<span>${esc(t("recent.title"))}</span></h2><div class="recent-list">` +
     list
       .map((p) => {
         const n = index.get(p);
@@ -1078,28 +1161,29 @@ function remapPath(p, from, to) {
   return p;
 }
 function showList(kind) {
+  currentRender = () => showList(kind);
   const d = { shelves: 1, books: 2, chapters: 3 }[kind],
     k = { shelves: "shelf", books: "book", chapters: "chapter" }[kind];
   const label = levelName(k, true),
     nodes = all().filter((n) => n.type === "folder" && n.depth === d);
   sel = "";
-  const emptyKey = k === "shelf" ? "empty.noShelves" : `empty.no${label}`;
-  const emptyDefault = k === "shelf" ? "No shelves yet." : `No ${label} yet.`;
+  const emptyKey = { shelf: "empty.noShelves", book: "empty.noBooks", chapter: "empty.noChapters" }[k];
   setView(
     title(k, label) +
       (nodes.length
         ? cards(nodes, true)
-        : `<p class="muted">${esc(t(emptyKey, emptyDefault))}</p>`),
+        : `<p class="muted">${esc(t(emptyKey))}</p>`),
   );
   chrome(label);
 }
 function showFolder(n) {
+  currentRender = () => showFolder(n);
   sel = n.path;
   setView(
     title(n.kind, n.name) +
       (n.children.length
         ? cards(n.children)
-        : `<p class="muted">${esc(t("empty.folder", 'Empty. Use the actions on the right to add something.'))}</p>`),
+        : `<p class="muted">${esc(t("empty.folder"))}</p>`),
   );
   chrome();
 }
@@ -1112,13 +1196,14 @@ async function showPage(n) {
   chrome();
 }
 function renderPageView() {
+  currentRender = renderPageView;
   setView(
     pageContent.trim()
       ? `<div class="md-body">${md(pageContent)}</div>`
-      : `<p class="muted">${esc(t("empty.page", 'This page is empty. Click “Edit” to write.'))}</p>`,
+      : `<p class="muted">${esc(t("empty.page"))}</p>`,
   );
   // Back button: in the empty area above the page box, top left (hidden while editing, see style.css)
-  const backText = t("act.back", "Back");
+  const backText = t("act.back");
   $("backBtn").title = backText;
   $("backBtn").setAttribute("aria-label", backText);
   $("viewBar").hidden = false;
@@ -1136,6 +1221,7 @@ function goBack() {
 
 // ---- Assets view (upload images without a page) ----
 async function showAssets() {
+  currentRender = showAssets;
   sel = "";
   try {
     const data = await api("GET", "/api/assets");
@@ -1143,12 +1229,12 @@ async function showAssets() {
   } catch (e) {
     uiAlert(e.message);
   }
-  chrome(t("assets.title", "Assets"));
+  chrome(t("assets.title"));
 }
 
 function renderAssets(files) {
-  const titleHtml = `<h1 class="vh">${ico("page")}<span>${esc(t("assets.title", "Assets"))}</span></h1>`;
-  const emptyText = t("assets.empty", "No assets yet. Drop images here.");
+  const titleHtml = `<h1 class="vh">${ico("page")}<span>${esc(t("assets.title"))}</span></h1>`;
+  const emptyText = t("assets.empty");
   const gridHtml = files.length
     ? '<div class="assets-grid" id="assetsGrid">' +
       files
@@ -1161,14 +1247,8 @@ function renderAssets(files) {
             `<div class="asset-card" data-url="${esc(f.url)}">` +
             thumb +
             `<div class="asset-name">${esc(f.name)}</div>` +
-            `<button class="asset-copy" data-markdown="${esc(f.markdown)}">${t(
-              "assets.copy",
-              "Copy Markdown link"
-            )}</button>` +
-            `<button class="asset-delete danger" data-name="${esc(f.name)}">${t(
-              "assets.delete",
-              "Delete"
-            )}</button>` +
+            `<button class="asset-copy" data-markdown="${esc(f.markdown)}">${esc(t("assets.copy"))}</button>` +
+            `<button class="asset-delete danger" data-name="${esc(f.name)}">${esc(t("assets.delete"))}</button>` +
             "</div>"
           );
         })
@@ -1198,8 +1278,7 @@ function registerAssetClickHandlers() {
     if (del) {
       e.preventDefault();
       const name = del.dataset.name || "";
-      const msg = t("assets.confirmDelete", "Delete {name}? Pages that use it will show a broken image. This cannot be undone.")
-        .replace("{name}", name);
+      const msg = tf("assets.confirmDelete", { name: name });
       if (!await uiConfirm(msg, { danger: true })) return;
       try {
         await api("DELETE", "/api/asset?name=" + encodeURIComponent(name));
@@ -1213,7 +1292,7 @@ function registerAssetClickHandlers() {
     const copy = e.target.closest(".asset-copy");
     if (copy) {
       e.preventDefault();
-      const copiedText = t("assets.copied", "Copied");
+      const copiedText = t("assets.copied");
       const md = copy.dataset.markdown || "";
       try {
         if (navigator.clipboard && window.isSecureContext) {
@@ -1241,7 +1320,7 @@ function registerAssetClickHandlers() {
           if ($("status").textContent === copiedText) setStatus(prev || "");
         }, 1200);
       } catch (err) {
-        await uiAlert("Copying to clipboard failed");
+        await uiAlert(t("assets.copyFailed"));
       }
       return;
     }
@@ -1350,8 +1429,157 @@ function registerAssetDropEvents(area) {
   });
 }
 
+// ---- Themes view (account menu → "Manage themes…") ----
+// Full width (no side panels). Upload a theme file by drop or file picker, install/uninstall, use, delete,
+// and download a template with every colour and text.
+async function showThemes() {
+  currentRender = showThemes;
+  sel = "";
+  await loadThemes();
+  renderThemeMenu();
+  const cur = activeTheme ? activeTheme.id : document.documentElement.dataset.theme;
+  const swatches = (colors) =>
+    '<div class="theme-swatches">' +
+    ["bg", "panel", "fg", "accent", "head", "shelf", "book", "chapter", "page"]
+      .map((k) => `<span style="background:${esc(colors[k] || "transparent")}"></span>`)
+      .join("") +
+    "</div>";
+  const card = (x, builtin) => {
+    const colors = builtin ? BUILTIN_COLORS[x.id] : { ...BUILTIN_COLORS[x.base === "light" ? "light" : "dark"], ...x.colors };
+    const status = builtin ? t("themes.builtin") : x.installed ? t("themes.installed") : t("themes.notInstalled");
+    const active = x.id === cur;
+    const btns = [];
+    if (!active && (builtin || x.installed)) btns.push(`<button data-theme-use="${esc(x.id)}">${esc(t("themes.use"))}</button>`);
+    if (!builtin) {
+      btns.push(
+        x.installed
+          ? `<button data-theme-install="${esc(x.id)}" data-on="0">${esc(t("themes.uninstall"))}</button>`
+          : `<button data-theme-install="${esc(x.id)}" data-on="1" class="primary">${esc(t("themes.install"))}</button>`,
+      );
+      btns.push(`<button data-theme-delete="${esc(x.id)}" data-name="${esc(x.name)}" class="danger">${esc(t("themes.delete"))}</button>`);
+    }
+    return (
+      `<div class="theme-card${active ? " active" : ""}">` +
+      swatches(colors) +
+      `<div class="theme-info"><div class="theme-name">${esc(x.name)}${active ? ` <span class="theme-badge">${esc(t("themes.active"))}</span>` : ""}</div>` +
+      `<div class="muted">${esc(status)}${x.version ? " · " + esc(tf("themes.version", { version: x.version })) : ""}</div></div>` +
+      `<div class="theme-btns">${btns.join("")}</div></div>`
+    );
+  };
+  setView(
+    title("page", t("themes.title")) +
+      `<p class="muted">${esc(t("themes.intro"))}</p>` +
+      `<div class="theme-tools"><button id="themeChoose" class="primary">${esc(t("themes.choose"))}</button>` +
+      `<button id="themeTemplate">${esc(t("themes.template"))}</button>` +
+      `<input type="file" id="themeFile" accept=".json,application/json" multiple hidden></div>` +
+      `<div class="themes-drop" id="themesDrop"><div class="theme-list">` +
+      BUILTIN_THEMES.map((id) => card({ id, name: builtinName(id) }, true)).join("") +
+      serverThemes.map((x) => card(x, false)).join("") +
+      `</div><p class="muted themes-drop-hint">${esc(t("themes.drop"))}</p></div>`,
+  );
+  $("layout").classList.add("wide");
+  chrome(t("themes.title"));
+}
+// Upload theme files (from the drop zone or the file picker); the server checks them and reports problems.
+async function uploadThemes(files) {
+  for (const file of files) {
+    if (!/\.json$/i.test(file.name)) {
+      await uiAlert(tf("themes.notJson", { file: file.name }));
+      continue;
+    }
+    try {
+      const res = await busyFetch("/api/themes", { method: "POST", headers: { "Content-Type": "application/json" }, body: await file.text() });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) return showLogin();
+      if (!res.ok) throw new Error(data.error || tf("error.status", { status: res.status }));
+      setStatus(tf("themes.added", { name: data.theme.name }));
+      // An already active theme that was replaced: apply the new colours/texts at once
+      if (activeTheme && activeTheme.id === data.theme.id) {
+        await loadThemes();
+        applyTheme(data.theme.id);
+      }
+    } catch (e) {
+      await uiAlert(file.name + ":\n" + e.message);
+    }
+  }
+  showThemes();
+}
+function downloadThemeTemplate() {
+  const tpl = {
+    name: "My theme",
+    version: "1.0",
+    base: "dark",
+    colors: { ...BUILTIN_COLORS.dark },
+    texts: Object.fromEntries(Object.keys(DEFAULT_TEXT).sort().map((k) => [k, DEFAULT_TEXT[k]])),
+  };
+  const blob = new Blob([JSON.stringify(tpl, null, 2) + "\n"], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "grimoire-theme-template.json";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+let themeDragCount = 0;
+const themeDragHasFiles = (e) => e.dataTransfer && e.dataTransfer.types && e.dataTransfer.types.includes("Files");
+$("view").addEventListener("click", async (e) => {
+  if (currentRender !== showThemes) return;
+  if (e.target.closest("#themeChoose")) return $("themeFile").click();
+  if (e.target.closest("#themeTemplate")) return downloadThemeTemplate();
+  const use = e.target.closest("[data-theme-use]");
+  if (use) return applyTheme(use.dataset.themeUse);
+  const inst = e.target.closest("[data-theme-install]");
+  if (inst) {
+    const id = inst.dataset.themeInstall,
+      on = inst.dataset.on === "1";
+    try {
+      await api("PUT", "/api/themes/state", { id, installed: on });
+      await loadThemes();
+      if (!on && activeTheme && activeTheme.id === id) applyTheme("dark"); // the active theme was uninstalled
+    } catch (err) {
+      await uiAlert(err.message);
+    }
+    return showThemes();
+  }
+  const del = e.target.closest("[data-theme-delete]");
+  if (del) {
+    if (!(await uiConfirm(tf("themes.confirmDelete", { name: del.dataset.name }), { danger: true }))) return;
+    try {
+      await api("DELETE", "/api/themes?id=" + encodeURIComponent(del.dataset.themeDelete));
+      await loadThemes();
+      if (activeTheme && activeTheme.id === del.dataset.themeDelete) applyTheme("dark");
+    } catch (err) {
+      await uiAlert(err.message);
+    }
+    return showThemes();
+  }
+});
+$("view").addEventListener("change", (e) => {
+  if (e.target.id === "themeFile" && e.target.files.length) uploadThemes([...e.target.files]);
+});
+// Drag and drop anywhere in the Themes view
+for (const type of ["dragenter", "dragover", "dragleave", "drop"])
+  $("content").addEventListener(type, (e) => {
+    if (currentRender !== showThemes || !themeDragHasFiles(e)) return;
+    e.preventDefault();
+    const zone = $("themesDrop");
+    if (type === "dragenter" && ++themeDragCount === 1 && zone) zone.classList.add("drag");
+    if (type === "dragleave" && --themeDragCount <= 0) {
+      themeDragCount = 0;
+      if (zone) zone.classList.remove("drag");
+    }
+    if (type === "drop") {
+      themeDragCount = 0;
+      if (zone) zone.classList.remove("drag");
+      uploadThemes([...e.dataTransfer.files]);
+    }
+  });
+
 // ---- Chrome: breadcrumbs, side navigation, details, actions ----
 function chrome(listLabel) {
+  currentListLabel = listLabel;
   renderCrumbs(listLabel);
   renderNav();
   renderDetails();
@@ -1365,7 +1593,7 @@ function chrome(listLabel) {
   } catch (e) {}
 }
 function renderCrumbs(label) {
-  const parts = [`<a data-p="">${esc(t("crumbs.home", "Home"))}</a>`];
+  const parts = [`<a data-p="">${esc(t("crumbs.home"))}</a>`];
   for (const n of chain(sel))
     parts.push(
       `<a class="t-${n.kind}" data-p="${esc(n.path)}">${ico(n.kind)}${esc(n.name)}</a>`,
@@ -1411,7 +1639,7 @@ const nodeHtml = (n) => {
   const hasChildren = n.type === "folder" && n.children.length > 0;
   const collapsed = hasChildren && isCollapsed(n.path);
   const toggleBtn = hasChildren
-    ? `<button class="toggle" data-toggle="${esc(n.path)}" aria-label="${collapsed ? "Expand" : "Collapse"}"><svg><use href="#i-chevron"/></svg></button>`
+    ? `<button class="toggle" data-toggle="${esc(n.path)}" aria-label="${esc(collapsed ? t("tree.expand") : t("tree.collapse"))}"><svg><use href="#i-chevron"/></svg></button>`
     : `<span class="toggle-placeholder"></span>`;
   const childrenHtml = hasChildren
     ? `<div class="children${collapsed ? " collapsed" : ""}">${n.children.map(nodeHtml).join("")}</div>`
@@ -1430,9 +1658,9 @@ function renderNav() {
     null;
   document.querySelector("#navSide .side-title").textContent = root
     ? root.name
-    : t("side.nav", "Shelves");
+    : t("side.nav");
   $("tree").innerHTML = root
-    ? root.children.map(nodeHtml).join("") || '<p class="muted">Empty</p>'
+    ? root.children.map(nodeHtml).join("") || `<p class="muted">${esc(t("tree.empty"))}</p>`
     : tree
         .map(
           (n) =>
@@ -1445,14 +1673,14 @@ function renderDetails() {
     cnt = (k) => all().filter((x) => x.kind === k).length;
   if (!n) {
     $("details").innerHTML =
-      `${t("level.shelf.plural", "Shelves")}: ${cnt("shelf")}<br>${t("level.book.plural", "Books")}: ${cnt("book")}<br>${t("level.chapter.plural", "Chapters")}: ${cnt("chapter")}<br>${t("level.page.plural", "Pages")}: ${cnt("page")}`;
+      `${esc(levelName("shelf", true))}: ${cnt("shelf")}<br>${esc(levelName("book", true))}: ${cnt("book")}<br>${esc(levelName("chapter", true))}: ${cnt("chapter")}<br>${esc(levelName("page", true))}: ${cnt("page")}`;
     return;
   }
-  let h = `${t("details.type", "Type")}: ${esc(levelName(n.kind))}<br>${t("details.name", "Name")}: ${esc(n.name)}<br>${t("details.path", "Path")}: ${esc(n.path)}`;
+  let h = `${esc(t("details.type"))}: ${esc(levelName(n.kind))}<br>${esc(t("details.name"))}: ${esc(n.name)}<br>${esc(t("details.path"))}: ${esc(n.path)}`;
   if (n.type === "page") {
     const w = (pageContent.trim().match(/\S+/g) || []).length;
-    h += `<br>${t("details.words", "Words")}: ${w}`;
-  } else h += `<br>${t("details.contains", "Contains")}: ${sub(n)}`;
+    h += `<br>${esc(t("details.words"))}: ${w}`;
+  } else h += `<br>${esc(t("details.contains"))}: ${sub(n)}`;
   $("details").innerHTML = h;
 }
 const ctxFolder = () => {
@@ -1470,13 +1698,13 @@ function renderActions() {
   $("rename").disabled = $("delete").disabled = !n;
   // Pin / Unpin the current page, chapter, book or shelf
   $("pin").disabled = !n;
-  $("pin").querySelector("span").textContent = n && pins.includes(n.path) ? t("act.unpin", "Unpin") : t("act.pin", "Pin");
+  $("pin").querySelector("span").textContent = n && pins.includes(n.path) ? t("act.unpin") : t("act.pin");
   const kinds = ["shelf", "book", "chapter"];
   const kind = kinds[Math.min(d, kinds.length - 1)];
   // Store kind in data attribute to avoid reading textContent
   $("newFolder").dataset.kind = kind;
   // Always use levelName for the label (empire theme shows New Sector / New Archive / New Division)
-  $("newFolder").querySelector("span").textContent = `New ${levelName(kind)}`;
+  $("newFolder").querySelector("span").textContent = tf("act.newFolder", { kind: levelName(kind) });
 }
 $("backBtn").onclick = () => goBack();
 for (const id of ["view", "crumbs", "tree", "recentBox"])
@@ -1549,8 +1777,7 @@ for (const b of document.querySelectorAll("#topnav button"))
 $("newPage").onclick = async () => {
   const ctx = ctxFolder();
   const promptKey = ctx ? "prompt.newPage" : "prompt.newPage.root";
-  const promptTpl = t(promptKey, "Name of the new page" + (ctx ? ` (in ${ctx.path})` : "") + ":");
-  const promptMsg = promptTpl.replace("{ctx}", ctx ? ctx.path : "");
+  const promptMsg = tf(promptKey, { ctx: ctx ? ctx.path : "" });
   let name = await uiPrompt(promptMsg);
   if (!name) return;
   if (!(await leaveEditor())) return;
@@ -1570,8 +1797,7 @@ $("newFolder").onclick = async () => {
     kind = $("newFolder").dataset.kind || "chapter",
     what = levelName(kind);
   const promptKey = ctx ? "prompt.newFolder" : "prompt.newFolder.root";
-  const promptTpl = t(promptKey, `Name of the new ${what}` + (ctx ? ` (in ${ctx.path})` : "") + ":");
-  const promptMsg = promptTpl.replace("{what}", what).replace("{ctx}", ctx ? ctx.path : "");
+  const promptMsg = tf(promptKey, { what, ctx: ctx ? ctx.path : "" });
   const name = await uiPrompt(promptMsg);
   if (!name) return;
   if (!(await leaveEditor())) return;
@@ -1587,7 +1813,7 @@ $("newFolder").onclick = async () => {
 $("rename").onclick = async () => {
   const n = index.get(sel);
   if (!n) return;
-  let to = await uiPrompt(t("prompt.rename", "New path (rename or move):"), n.path);
+  let to = await uiPrompt(t("prompt.rename"), n.path);
   if (!to || to === n.path) return;
   if (!(await leaveEditor())) return;
   if (n.type === "page" && !/\.md$/i.test(to)) to += ".md";
@@ -1607,10 +1833,8 @@ $("rename").onclick = async () => {
 $("delete").onclick = async () => {
   const n = index.get(sel);
   if (!n) return;
-  const folderSuffix = n.type === "folder" ? " (including everything inside)" : "";
-  const msg = t("confirm.delete", "Really delete: " + n.path + folderSuffix + "?")
-    .replace("{path}", n.path)
-    .replace("{folderSuffix}", folderSuffix);
+  const folderSuffix = n.type === "folder" ? t("confirm.deleteFolderSuffix") : "";
+  const msg = tf("confirm.delete", { path: n.path, folderSuffix });
   if (!await uiConfirm(msg, { danger: true }))
     return;
   if (!(await leaveEditor())) return;
@@ -1651,7 +1875,7 @@ async function openEditor() {
   // Try to initialize CM6 editor
   const cmActive = await initCmEditor(pageContent, (val) => {
     dirty = true;
-    setStatus(t("status.unsaved", "Unsaved"));
+    setStatus(t("status.unsaved"));
     scheduleAutosave();
     // pageContent must only change in save(), otherwise "Discard unsaved changes"
     // still shows the unsaved text. Keep dirty/status/preview updates only.
@@ -1704,21 +1928,17 @@ async function save(opts = {}) {
     if (autosaveSaving || !dirty) return;
     autosaveSaving = true;
   }
-  setStatus(t("status.saving", "Saving..."));
+  setStatus(t("status.saving"));
   try {
     await api("PUT", "/api/page", { path: sel, content: editorValue() });
     pageContent = editorValue();
     dirty = false;
     const time = new Date().toLocaleTimeString();
-    if (isAutosave) {
-      setStatus(t("status.saved", "Saved " + time).replace("{time}", time));
-    } else {
-      setStatus(t("status.saved", "Saved " + time).replace("{time}", time));
-    }
+    setStatus(tf("status.saved", { time }));
     renderDetails();
   } catch (e) {
     if (isAutosave) {
-      setStatus(t("status.autosaveFailed", "Autosave failed"));
+      setStatus(t("status.autosaveFailed"));
       // page stays dirty, no retry loop
     } else {
       throw e;
@@ -1747,7 +1967,7 @@ function cancelAutosave() {
 function updateAutosaveButton() {
   const btn = $("autosaveToggle");
   if (!btn) return;
-  btn.textContent = autosaveEnabled ? "Autosave: on" : "Autosave: off";
+  btn.textContent = autosaveEnabled ? t("editor.autosaveOn") : t("editor.autosaveOff");
   btn.classList.toggle("on", autosaveEnabled);
 }
 
@@ -1778,7 +1998,7 @@ $("save").onclick = async () => {
 let raf = 0;
 $("editor").addEventListener("input", () => {
   dirty = true;
-  setStatus(t("status.unsaved", "Unsaved"));
+  setStatus(t("status.unsaved"));
   scheduleAutosave();
   if (!$("preview").hidden && !raf)
     raf = requestAnimationFrame(() => {
@@ -1813,7 +2033,7 @@ document.addEventListener("keydown", (e) => {
   } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === "KeyS") {
     // Ctrl+S is not a wiki shortcut any more; only stop the browser's "Save page as" dialog and point to Alt+S
     e.preventDefault();
-    setStatus(t("status.useAltS", "Use Alt+S to save"));
+    setStatus(t("status.useAltS"));
   }
 });
 
@@ -1848,18 +2068,18 @@ async function uploadFiles(files) {
     // Now check the extension of the FINAL name (after generation)
     const ext = name.includes('.') ? name.slice(name.lastIndexOf('.')).toLowerCase() : '';
     if (!ALLOWED_EXTS.has(ext)) {
-      await uiAlert(`File type "${ext || 'unknown'}" not allowed. Allowed: png, jpg, jpeg, gif, webp, svg, pdf`);
+      await uiAlert(tf("upload.typeNotAllowed", { ext: ext || t("upload.unknownType") }));
       continue;
     }
 
-    setStatus(t("status.uploading", "Uploading..."));
+    setStatus(t("status.uploading"));
     try {
       const res = await busyFetch('/api/upload?name=' + encodeURIComponent(name), {
         method: 'POST',
         body: file,
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Upload failed with status ' + res.status);
+      if (!res.ok) throw new Error(data.error || tf("upload.failed", { status: res.status }));
       if (data.markdown) markdownLines.push(data.markdown);
     } catch (err) {
       await uiAlert(err.message);
@@ -1867,9 +2087,9 @@ async function uploadFiles(files) {
   }
 
   // Restore status (if no other operation has changed it in the meantime)
-  const uploadingText = t("status.uploading", "Uploading...");
+  const uploadingText = t("status.uploading");
   if ($('status').textContent === uploadingText) {
-    setStatus(previousStatus || (dirty ? t("status.unsaved", "Unsaved") : ''));
+    setStatus(previousStatus || (dirty ? t("status.unsaved") : ''));
   }
 
   return markdownLines;
@@ -2004,106 +2224,14 @@ window.addEventListener("beforeunload", (e) => {
   }
 });
 
-// ---- Empire boot sequence ----
-let empireBootRunning = false;
-async function runEmpireBoot() {
-  if (empireBootRunning) return;
-  if (document.documentElement.dataset.theme === "empire") return;
-  // Check prefers-reduced-motion
-  const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  empireBootRunning = true;
-  let skipped = false;
-  const overlay = document.createElement("div");
-  overlay.id = "empireBoot";
-  overlay.innerHTML = '<div id="empireBootText"></div>';
-  document.body.appendChild(overlay);
-  const textEl = $("empireBootText");
-
-  const lines = [
-    { text: "Imperial protocols loading…", html: false },
-    { text: "Verifying loyalty… ", html: false },
-    { text: "<span class=\"ok\">OK</span>", html: true },
-    { text: "Order will be maintained.", html: false },
-  ];
-
-  // Skip handlers - register at START so they work during typing
-  const skip = () => {
-    if (!empireBootRunning) return;
-    skipped = true;
-    empireBootRunning = false;
-    finishBoot();
-  };
-  overlay.addEventListener("click", skip, { once: true });
-  const keyHandler = (e) => {
-    if (!empireBootRunning) return;
-    skipped = true;
-    empireBootRunning = false;
-    finishBoot();
-  };
-  document.addEventListener("keydown", keyHandler, { once: true });
-
-  function finishBoot() {
-    overlay.removeEventListener("click", skip);
-    document.removeEventListener("keydown", keyHandler);
-    try {
-      applyTheme("empire");
-    } finally {
-      overlay.classList.add("fade-out");
-      setTimeout(() => overlay.remove(), 200);
-      empireBootRunning = false;
-    }
-  }
-
-  if (prefersReduced) {
-    // Show all lines immediately
-    textEl.innerHTML = lines.map(l => l.text).join("<br>");
-    await new Promise((r) => setTimeout(r, 50));
-    // Auto-finish after a brief pause
-    await new Promise((r) => setTimeout(r, 300));
-    finishBoot();
-    return;
-  }
-
-  // Type character by character, ~1.5s total
-  const totalChars = lines.reduce((sum, l) => sum + l.text.length, 0);
-  const totalTime = 1500;
-  const charDelay = totalTime / totalChars;
-  for (const line of lines) {
-    if (skipped) break;
-    if (line.html) {
-      textEl.innerHTML += line.text;
-    } else {
-      for (const ch of line.text) {
-        if (skipped) break;
-        textEl.innerHTML += esc(ch);
-        await new Promise((r) => setTimeout(r, charDelay));
-      }
-    }
-    if (skipped) break;
-    textEl.innerHTML += "<br>";
-  }
-
-  // Auto-finish after typing completes
-  if (!skipped) {
-    await new Promise((r) => setTimeout(r, 300));
-    finishBoot();
-  }
-}
-
 // ---- Search ----
 let st;
 $("search").addEventListener("input", () => {
   clearTimeout(st);
   st = setTimeout(async () => {
     const q = $("search").value.trim();
-    if (q.toLowerCase() === "for the empire") {
-      $("search").value = "";
-      await runEmpireBoot();
-      return;
-    }
     if (editing) {
-      setStatus(t("status.closeEditorToSearch", "Close the editor to search"));
+      setStatus(t("status.closeEditorToSearch"));
       return;
     }
     if (!q) return go(sel);
@@ -2112,7 +2240,7 @@ $("search").addEventListener("input", () => {
       "/api/search?q=" + encodeURIComponent(q),
     ).catch(() => []);
     setView(
-      title("page", "Search: " + q) +
+      title("page", tf("search.title", { q })) +
         (res.length
           ? '<div class="cards">' +
             res
@@ -2122,10 +2250,11 @@ $("search").addEventListener("input", () => {
               })
               .join("") +
             "</div>"
-          : `<p class="muted">${esc(t("search.nothingFound", "Nothing found"))}</p>`),
+          : `<p class="muted">${esc(t("search.nothingFound"))}</p>`),
     );
     sel = "";
-    renderCrumbs(t("nav.search", "Search"));
+    currentRender = null;
+    renderCrumbs(t("nav.search"));
     renderNav();
     renderDetails();
     renderActions();
@@ -2161,7 +2290,7 @@ function renderPinsMenu() {
           return `<a class="pin-item t-${n.kind}" href="#${esc(encodeURIComponent(p))}" data-p="${esc(p)}">${ico(n.kind)}<span class="pin-name">${esc(n.name)}</span><span class="muted pin-path">${esc(where)}</span></a>`;
         })
         .join("")
-    : `<p class="muted pins-empty">${esc(t("pins.empty", "Nothing pinned yet. Use “Pin” on the right."))}</p>`;
+    : `<p class="muted pins-empty">${esc(t("pins.empty"))}</p>`;
 }
 $("pinsBtn").onclick = (e) => {
   e.stopPropagation();
@@ -2231,9 +2360,9 @@ function openQuickSearch() {
   back.className = "modal-back qs-back";
   back.innerHTML =
     `<div class="modal qs" role="dialog" aria-modal="true">` +
-    `<input class="modal-input qs-input" autocomplete="off" spellcheck="false" placeholder="${esc(t("qs.placeholder", "Jump to a page…"))}">` +
+    `<input class="modal-input qs-input" autocomplete="off" spellcheck="false" placeholder="${esc(t("qs.placeholder"))}">` +
     `<div class="qs-list"></div>` +
-    `<div class="muted qs-hint">${esc(t("qs.hint", "↑↓ select · Enter open · Esc close"))}</div>` +
+    `<div class="muted qs-hint">${esc(t("qs.hint"))}</div>` +
     `</div>`;
   document.body.appendChild(back);
   const input = back.querySelector(".qs-input");
@@ -2251,7 +2380,7 @@ function openQuickSearch() {
           })
           .join("")
       : input.value.trim()
-        ? `<p class="muted qs-empty">${esc(t("qs.nothing", "No match"))}</p>`
+        ? `<p class="muted qs-empty">${esc(t("qs.nothing"))}</p>`
         : "";
     const el = listEl.querySelector(".qs-item.active");
     if (el) el.scrollIntoView({ block: "nearest" });
@@ -2311,9 +2440,13 @@ document.addEventListener("keydown", (e) => {
 // ---- Start ----
 async function init() {
   try {
+    // Read the start page BEFORE applyTheme(): its chrome() call rewrites the URL hash
+    const startPath = decodeURIComponent(location.hash.slice(1));
     await refresh();
     await loadPins();
-    await go(decodeURIComponent(location.hash.slice(1)), undefined, { noHistory: true });
+    await loadThemes();
+    applyTheme(currentThemeId());
+    await go(startPath, undefined, { noHistory: true });
   } catch (e) {
     /* login shown by api() on 401 */
   }

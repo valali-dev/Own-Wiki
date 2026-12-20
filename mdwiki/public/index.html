@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Grimoire</title>
-<script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')||'dark'}catch(e){}</script>
+<!-- Apply the stored theme before the page is drawn. A custom theme comes from "themeCache" (written by applyTheme() in app.js). -->
+<script>try{var d=document.documentElement,id=localStorage.getItem('theme')||'dark',c=JSON.parse(localStorage.getItem('themeCache')||'null');if(id==='light'||id==='dark'){d.dataset.theme=id}else if(c&&c.id===id&&typeof c.css==='string'){d.dataset.theme=c.base==='light'?'light':'dark';d.classList.add('custom-theme');var s=document.createElement('style');s.id='themeStyle';s.textContent=c.css;document.head.appendChild(s)}else{d.dataset.theme='dark'}}catch(e){document.documentElement.dataset.theme='dark'}</script>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" type="image/svg+xml" href="img/grimoire-favicon.svg" id="favicon">
 </head>
@@ -32,8 +33,8 @@
 <div id="login" hidden>
   <form id="loginForm">
     <span class="logo-mark logo-big" aria-hidden="true"></span>
-    <h1>Grimoire</h1>
-    <input id="pw" type="password" placeholder="Password" autofocus autocomplete="current-password" data-t="pw.placeholder">
+    <h1 data-t="logo.title">Grimoire</h1>
+    <input id="pw" type="password" placeholder="Password" autofocus autocomplete="current-password" data-t-ph="pw.placeholder">
     <button class="primary" data-t="login.submit">Log in</button>
     <p id="loginErr"></p>
   </form>
@@ -41,13 +42,13 @@
 
 <div id="app" hidden>
   <header id="top">
-    <a id="logo" href="#" title="Home"><img class="logo-empire" src="img/empire-logo.svg" alt=""><span class="logo-mark" aria-hidden="true"></span><span class="logo-title" data-t="logo.title">Grimoire</span></a>
+    <a id="logo" href="#" title="Home" data-t-title="logo.home"><span class="logo-mark" aria-hidden="true"></span><span class="logo-title" data-t="logo.title">Grimoire</span></a>
     <div id="searchWrap">
       <svg><use href="#i-search"/></svg>
-      <input id="search" placeholder="Search…" autocomplete="off" data-t="search.placeholder">
+      <input id="search" placeholder="Search…" autocomplete="off" data-t-ph="search.placeholder">
     </div>
     <div id="pinsWrap">
-      <button id="pinsBtn" title="Pinned" data-t="pins.title"><svg><use href="#i-pin"/></svg></button>
+      <button id="pinsBtn" title="Pinned" data-t-title="pins.title"><svg><use href="#i-pin"/></svg></button>
       <div id="pinsMenu" hidden></div>
     </div>
     <nav id="topnav">
@@ -57,9 +58,11 @@
       <button data-view="assets"><svg><use href="#i-assets"/></svg><span data-t="nav.assets">Assets</span></button>
     </nav>
     <div id="acct">
-      <button id="acctBtn" title="Account"><svg><use href="#i-user"/></svg></button>
+      <button id="acctBtn" title="Account" data-t-title="acct.title"><svg><use href="#i-user"/></svg></button>
       <div id="acctMenu" hidden>
-        <button id="themeToggle">Switch to light mode</button>
+        <div id="themeList"></div>
+        <button id="openThemes" data-t="acct.themes">Manage themes…</button>
+        <div class="menu-sep"></div>
         <button id="downloadBackup" data-t="acct.downloadBackup">Download backup</button>
         <button id="logout" data-t="acct.logout">Log out</button>
       </div>
@@ -77,21 +80,21 @@
 
     <main id="content">
       <div id="printTitle"></div>
-      <div id="viewBar" hidden><button id="backBtn" class="back-btn" title="Back" aria-label="Back"><svg><use href="#i-back"/></svg></button></div>
+      <div id="viewBar" hidden><button id="backBtn" class="back-btn" title="Back" aria-label="Back" data-t-title="act.back"><svg><use href="#i-back"/></svg></button></div>
       <div id="view"><p class="muted" data-t="view.noPage">No page open</p></div>
 
       <div id="recentBox" hidden></div>
 
       <div id="editorWrap" hidden>
         <div class="bar">
-          <span id="current" data-t="editor.noPage">No page open</span>
+          <span id="current"></span>
           <span id="status"></span>
           <div class="seg" id="modeSwitch">
-            <button data-mode="md" class="on">Markdown</button>
-            <button data-mode="split">Markdown + Preview</button>
+            <button data-mode="md" class="on" data-t="editor.modeMd">Markdown</button>
+            <button data-mode="split" data-t="editor.modeSplit">Markdown + Preview</button>
           </div>
-          <button id="autosaveToggle" class="seg-btn" title="Toggle autosave">Autosave: off</button>
-          <button id="save" class="primary" disabled title="Save and close (Alt+S saves and stays in the editor)"><span data-t="editor.save">Save</span></button>
+          <button id="autosaveToggle" class="seg-btn" title="Toggle autosave" data-t-title="editor.autosaveTitle">Autosave: off</button>
+          <button id="save" class="primary" disabled title="Save and close (Alt+S saves and stays in the editor)" data-t-title="editor.saveTitle"><span data-t="editor.save">Save</span></button>
           <button id="closeEdit" data-t="editor.close">Close</button>
         </div>
         <div id="panes" class="md">
@@ -109,7 +112,7 @@
       <div id="actions">
         <button id="edit" disabled><svg><use href="#i-edit"/></svg><span data-t="act.edit">Edit</span></button>
         <button id="newPage"><svg><use href="#i-page-add"/></svg><span data-t="act.newPage">New page</span></button>
-        <button id="newFolder"><svg><use href="#i-folder-add"/></svg><span>New folder</span></button>
+        <button id="newFolder"><svg><use href="#i-folder-add"/></svg><span>New Shelf</span></button>
         <button id="rename" disabled><svg><use href="#i-move"/></svg><span data-t="act.rename">Rename / Move</span></button>
         <button id="pin" disabled><svg><use href="#i-pin"/></svg><span>Pin</span></button>
         <button id="exportMd" disabled><svg><use href="#i-download"/></svg><span data-t="act.exportMd">Export Markdown (ZIP)</span></button>

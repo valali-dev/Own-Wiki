@@ -7,14 +7,17 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 
 ### What exists
 - Core wiki: login, shelves/books/chapters/pages, CodeMirror 6 editor with live preview, search, `[[page links]]`,
-  image/PDF upload by paste and drag-and-drop, Assets view, collapsible tree, optional autosave, dark/light theme, Empire theme texts.
+  image/PDF upload by paste and drag-and-drop, Assets view, collapsible tree, optional autosave, theme system (built-in dark/light, uploadable theme files, see section 16).
 - Markdown extras (2026-12-16): in-page anchor links, `[[Page#Heading]]` links, Obsidian-style image sizes (see section 7).
 - Page export (2026-12-16): ZIP with the page and its files, and PDF through the browser print dialog (see section 8).
 - Quick access (2026-12-20): pins (button next to the search bar), own "Last used" box below the shelves box on the home screen,
   quick search on **Alt+K**, back button in the empty area above the page box, far left next to the side panel (see section 14).
-- New name **Grimoire** with its own logo (2026-12-21, see section 12 "Name, logo and favicon"); the Empire theme keeps the Imperial emblem.
+- **Theme system** (2026-12-21): themes are JSON files with colours and texts only; upload, install, uninstall and delete them in
+  the Themes view (account menu → "Manage themes…"); every visible text is in `DEFAULT_TEXT` and can be changed by a theme.
+  The Empire is no longer an easter egg but a normal theme file (`mdwiki/themes/empire.json`), see section 16.
+- New name **Grimoire** with its own logo (2026-12-21, see section 12 "Name, logo and favicon"); the logo is the same in every theme.
 - Package 2 (2026-12-20): **all shortcuts use Alt, not Ctrl** (Alt+S, Alt+B, Alt+I, Alt+L, Alt+K), the Save button saves and closes the editor
-  (Alt+S saves and stays), loading indicator for every request, icons in the Actions panel, log-in lasts 1 day, Empire texts switch at once (see section 15).
+  (Alt+S saves and stays), loading indicator for every request, icons in the Actions panel, log-in lasts 1 day (see section 15).
 - Backup download (`tar.gz` of `data/`, includes `pins.json`) and a nightly cron backup on the server (the script is NOT part of the repo).
 
 ### Known issues and open points
@@ -34,20 +37,22 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Optional: drag-and-drop move in the tree (moving already works through the rename/move dialog), footnotes, math (KaTeX),
   Mermaid diagrams, HTTPS via `tailscale serve` (then `COOKIE_SECURE=true`), version history (make `data/` a Git repo).
 
-### Test status (run on the quick access change, Linux, 2026-12-20)
+### Test status (run on the theme system, Linux, 2026-12-21)
 | Test | Result |
 |---|---|
 | `node test/render.js` (renderer, XSS, wiki links, anchors, image sizes) | all passed |
-| `node test/assets.js` (assets API) | 28 passed, 0 failed |
+| `node test/assets.js` (assets API, logo and favicon files) | 30 passed, 0 failed |
 | `node test/zip.js` (ZIP writer) | 9 passed, 0 failed |
-| `node test/cm6-vendor.js` | all passed |
+| `node test/cm6-vendor.js` | not run this time (vendor files unchanged) |
 | `node test/app-lint.js` | OK |
 | `node test/smoke.js` (server API, security, export, page export, sessions) | 69 passed, 0 failed |
 | `node test/pins.js` (pins API, validation, rename/delete keep pins in step) | 19 passed, 0 failed |
+| `node test/themes.js` (themes API, validation, bundled Empire, reserved folder) | 35 passed, 0 failed |
+| `node test/texts.js` (text keys, theme colours, bundled themes, Dockerfile) | 11 passed, 0 failed |
 
 Browser test with Playwright/Chromium against a local server (2026-12-20): back button (with and without history), pin/unpin, pins menu
 and click, quick search (empty list = last used, typing, Enter, "No match", Esc), "Last used" box and click, rename keeps pin and last used,
-Empire texts of the new elements. No JavaScript errors. NOT yet tested on the home server (Docker).
+texts of the new elements. No JavaScript errors. The theme system has its own browser test (section 16). NOT yet tested on the home server (Docker).
 
 On Windows `smoke.js` has exactly 2 expected failures in the section "Sessions + restart": the test stops the server with
 `srv.kill()`, a hard kill on Windows (no SIGTERM), so the graceful shutdown that writes `.sessions.json` never runs.
@@ -92,7 +97,8 @@ GUIDE.md, README.md    only in the repo root, there is no copy in mdwiki/ (do no
 mdwiki/server.js       backend (Node standard library only)
 mdwiki/lib/zip.js      ZIP writer used by GET /api/export-page
 mdwiki/public/         index.html, app.js, cm-editor.js, style.css, img/, vendor/ (marked, cm6)
-mdwiki/test/           render.js, assets.js, zip.js, cm6-vendor.js, app-lint.js, smoke.js, pins.js
+mdwiki/test/           render.js, assets.js, zip.js, cm6-vendor.js, app-lint.js, smoke.js, pins.js, themes.js, texts.js
+mdwiki/themes/         themes bundled with the app (empire.json), copied into data/themes/ on the first start
 mdwiki/tools/          fetch-cm6.mjs
 mdwiki/Dockerfile, docker-compose.yml, .env.example, .dockerignore
 temp-files/            scratch only, ignored by git: portable Node.js v22.14.0 and test logs
@@ -130,8 +136,9 @@ temp-files/            scratch only, ignored by git: portable Node.js v22.14.0 a
   If you change `md()`: run `node test/render.js` and keep the "escape first" rule.
 - The current page is kept in the URL hash (`#Technik/Homelab/Docker.md`), so reloading returns to it. A `hashchange` listener calls `go()`
   (unless the page is already shown), so browser back/forward work.
-- Dark/light theme (default dark, remembered), Empire theme texts through `t(key, default)` and `EMPIRE_TEXT`.
-  **Every new UI text needs both a `t()` default and an `EMPIRE_TEXT` entry.**
+- Themes: built-in dark (default) and light plus uploaded theme files, chosen in the account menu and remembered per browser (section 16).
+  **Every new UI text goes into `DEFAULT_TEXT` (English) and is used with `t("key")` / `tf("key", {vars})`, never as a plain string.**
+  `node test/texts.js` fails if a key is used but missing in `DEFAULT_TEXT`.
 - Collapsible tree (`collapsedFolders` in `localStorage`, `toggleCollapsed()`, `ensurePathExpanded(path)`). `ensurePathExpanded()` is called in
   `go()` BEFORE `showPage()`/`showFolder()`, not in `renderNav()`: otherwise the tree would be drawn before it is expanded, and the user could
   not collapse the folder that contains the current page.
@@ -155,7 +162,8 @@ This is computed in `buildIndex()` in `app.js`. Each type has its own color (`--
 
 ### Colors and theme
 
-All colors are CSS variables at the top of `style.css`: one block for light (`:root`), one for dark (`[data-theme="dark"]`), plus the Empire theme.
+All colors are CSS variables at the top of `style.css`: one block for light (`:root`), one for dark (`[data-theme="dark"]`). Custom themes override them on `html.custom-theme` (section 16).
+New colour variables must also be added to `THEME_COLORS` and `BUILTIN_COLORS` in `app.js` (checked by `test/texts.js`).
 Use the variables, never hard-coded colors, so all themes keep working. The accent color is `--accent`, danger is `--danger`.
 `--head` is the background of the top bar (a dark navy in the dark theme), it is NOT a text color; use `--head-text` for text.
 
@@ -280,15 +288,15 @@ code spans and code blocks are NOT processed for wiki links.
 
 ### Frontend
 - `index.html` has two buttons in the Actions panel below "Rename / Move": **Export Markdown (ZIP)** (`#exportMd`) and **Export PDF** (`#exportPdf`), both enabled only when
-  a page is selected and the editor is closed (same rule as Edit). Empire texts: "Extract dossier (ZIP)", "Print dossier (PDF)", status "Preparing extraction...".
+  a page is selected and the editor is closed (same rule as Edit). Texts: `act.exportMd`, `act.exportPdf`, `status.preparingExport`.
   `#printTitle` sits directly above `#view` and is hidden on screen.
 - ZIP button: `fetch` with credentials, status text through `setStatus`, blob + temporary link click, file name from `Content-Disposition` (fallback `<page name>.zip`),
   errors through `uiAlert`.
 - PDF button: sets `#printTitle` and `document.title` to the page name (so the browser proposes it as file name), calls `window.print()`, and a one-time `afterprint`
   listener restores both.
 - `style.css` has one `@media print` block plus `@page { margin: 15mm; }`: it hides the app chrome, dialogs and overlays, lets the document flow across pages
-  (`height: auto; overflow: visible; display: block`), forces a light look for ALL themes by overriding every CSS variable with `html[data-theme]` (more specific than
-  `[data-theme="empire"]`), neutralises Empire overrides of `#view` and `.md-body`, and keeps content readable across page breaks (underlined dark links, wrapping `pre`,
+  (`height: auto; overflow: visible; display: block`), forces a light look for ALL themes by overriding every CSS variable with `html[data-theme]` (custom themes only apply
+  on screen), and keeps content readable across page breaks (underlined dark links, wrapping `pre`,
   `break-inside: avoid` for images, code, table rows and quotes, `break-after: avoid` for headings).
 
 ### Tests
@@ -367,12 +375,11 @@ The Assets view (`showAssets()` / `renderAssets()` in `app.js`, reached through 
 
 ### Name, logo and favicon (updated 2026-12-21)
 
-- The wiki is called **Grimoire** in every theme (browser tab, top bar, login, home heading, `logo.title` also in `EMPIRE_TEXT`). The repo and the folder `mdwiki/` keep their names.
+- The wiki is called **Grimoire** (text `logo.title`: browser tab, top bar, login, home heading; a theme could change it). The repo and the folder `mdwiki/` keep their names.
 - `img/grimoire-logo.svg`: white open book on transparent; the fangs ("Pretty fangs" by Lorc, game-icons.net, CC BY 3.0, credit in README.md) and the text lines are cut out with an SVG mask.
   It is NOT used as `<img>`: `.logo-mark` in `style.css` uses it as a CSS `mask`, so the logo takes the text colour (`currentColor`): white in the top bar, `--accent` on the login (`.logo-mark.logo-big`).
 - `img/grimoire-favicon.svg`: the same logo on a black square (visible on light and dark tab bars). `index.html` has `<link rel="icon" id="favicon">`.
-- **Empire theme keeps its own emblem**: the top bar shows `img/empire-logo.svg` and hides `.logo-mark` and `.logo-title`, and `applyTheme()` switches the favicon to `img/favicon.svg`
-  (`img/empire-logo.svg` with a black background rect). Leaving the Empire switches it back.
+- `img/empire-logo.svg` and `img/favicon.svg` (the Imperial emblem) are no longer used since the theme system (2026-12-21); the user wants to keep the files for now.
 - On mobile only the logo is shown, not the title (`#logo .logo-title` is hidden below 760 px).
 
 ## 13. Tests: how to run them and rules for helpers
@@ -437,7 +444,7 @@ Rules for tests and AI helpers:
   so "back" from a page opened there goes to the home screen.
 
 ### Texts
-- All new texts are English with an `EMPIRE_TEXT` entry: `pins.title`, `pins.empty`, `act.pin`, `act.unpin`, `recent.title`, `qs.placeholder`, `qs.nothing`, `qs.hint`, `act.back`.
+- New texts (now in `DEFAULT_TEXT`): `pins.title`, `pins.empty`, `act.pin`, `act.unpin`, `recent.title`, `qs.placeholder`, `qs.nothing`, `qs.hint`, `act.back`.
 
 ## 15. Package 2 (added 2026-12-20)
 
@@ -460,11 +467,60 @@ The Save button (title "Save and close") saves and then closes the editor throug
   and `renderActions()` writes `#newFolder` and `#pin` through `querySelector("span")`. Setting `textContent` on the button would delete the icon.
 - Icons (symbols in `index.html`): `i-edit`, `i-page-add`, `i-folder-add`, `i-move`, `i-pin`, `i-download`, `i-print`, `i-trash` (Material icon shapes).
 
-### Empire texts switch at once
-- `applyTheme()` now sets `data-theme` before it translates the `data-t` elements (before, `t()` still saw the old theme). The Save button text is in a span,
-  because a button with both `title` and `data-t` would get its title translated instead of its text.
-
 ### Cleanup (2026-12-20)
 - Deleted from the repo: `mdwiki.tar.gz` (snapshot from 2026-11-19, the early version, also in the Git history), `mdwiki/test/update_render_test.js`
   (one-time script that would overwrite `test/render.js` with an old version) and `mdwiki/test/write_test.js` (scratch, not even valid JavaScript). Nothing referenced them.
+
+## 16. Theme system (added 2026-12-21)
+
+### Theme file
+One JSON file, **only colours and texts** (no CSS, no JavaScript, no logo; wish of the user):
+```json
+{ "name": "Blood Moon", "version": "1.0", "base": "dark",
+  "colors": { "accent": "#c41e3a", "head": "#2a0008" },
+  "texts": { "act.edit": "Inscribe" } }
+```
+- `base` (`dark`/`light`) decides the starting colours; every colour or text the theme does not set keeps the default.
+- Colour keys (`THEME_COLORS` in `app.js` → CSS variable): `bg, panel, fg, muted, line, hover, accent, accentFg, head, headText, danger, code,
+  shelf, book, chapter, page, link, headLine` (line under the top bar), `tableHead`, `tableHeadText`, `codeLine` (line left of code blocks).
+  Values: `#rgb`, `#rrggbb` (also with alpha), `rgb()/rgba()/hsl()/hsla()` with numbers only, or `transparent`.
+- Text keys: every key of `DEFAULT_TEXT`. Texts may not contain `< > " \``, max 300 characters (so a theme can never inject HTML).
+- The Themes view has "Download template": a file with ALL colours (dark defaults) and ALL texts, ready to edit and upload.
+
+### Server (`server.js`)
+- Theme files in `data/themes/<id>.json` (id = name in lower case, other characters → `-`), installed list in `data/themes-installed.json`.
+  Both are in `data/`, so the backup includes them. `data/themes/` is hidden from the tree, and pages/folders/rename/delete refuse
+  the top-level folder `themes` (`isReservedTop()`); a deeper folder called `themes` is a normal wiki folder.
+- `validateTheme()` checks everything above and returns readable error messages (shown to the user in a dialog).
+- `GET /api/themes` (all themes with `installed`), `POST /api/themes` (raw JSON body, max 256 KB; same name = replace),
+  `PUT /api/themes/state {id, installed}`, `DELETE /api/themes?id=`. Names "Light" and "Dark" are refused (built-in).
+- **Bundled themes:** `mdwiki/themes/*.json` (today `empire.json`) are copied into `data/themes/` and installed **only on the first start**
+  (when `data/themes/` does not exist yet). A deleted bundled theme stays deleted. The `Dockerfile` copies `themes/` (checked by `test/texts.js`).
+
+### Frontend (`app.js`, `index.html`, `style.css`)
+- `t(key)` returns the active theme's text, else `DEFAULT_TEXT[key]`. `tf(key, {vars})` fills `{placeholders}`.
+- Static texts in `index.html`: `data-t` (text), `data-t-title` (tooltip, also `aria-label` if present), `data-t-ph` (placeholder);
+  `applyStaticTexts()` fills them. Elements whose text the code sets (e.g. `#newFolder`, `#pin`, `#current`) have no `data-t`.
+- `applyTheme(id)`: built-in → `data-theme="dark|light"`; custom → `data-theme=<base>` + class `custom-theme` + `<style id="themeStyle">`
+  from `themeCss()` (`@media screen` only, so print keeps its light look). Then texts, theme menu, `chrome()` and `currentRender()`
+  (each view function sets `currentRender`) are redrawn, so everything switches at once. An unknown or uninstalled theme falls back to dark.
+- The choice is stored per browser (`theme`); `themeCache` holds the custom theme's CSS so the inline script in `index.html` applies it
+  before the page is drawn (no flash). `init()` reads the start page from the URL BEFORE `applyTheme()` (its `chrome()` rewrites the hash).
+- Account menu: `#themeList` (built-in + installed themes, the active one marked) and "Manage themes…" (`#openThemes`).
+- Themes view `showThemes()`: full width (`#layout.wide` hides both side panels), cards with colour swatches, status, Use / Install /
+  Uninstall / Delete; upload by "Choose file" or drag and drop anywhere in the view (`uploadThemes()`). Uninstalling or deleting the
+  active theme switches to dark.
+
+### Empire
+- Since 2026-12-21 the Empire is a normal theme file (`mdwiki/themes/empire.json`) with its colours and texts. The boot sequence,
+  the "FOR THE EMPIRE" search trigger, the Imperial logo in the top bar and the uppercase headings are gone (user's decision).
+  Its look is kept through the extra colours `link`, `headLine`, `tableHead`, `tableHeadText`, `codeLine`.
+
+### Tests
+- `node test/texts.js`: every used text key exists, defaults follow the theme rule, `BUILTIN_COLORS` match `style.css`,
+  bundled themes only use known keys, `Dockerfile` copies `themes/`.
+- `node test/themes.js`: first start copies/installs Empire, auth, list, upload, replace, validation (CSS/HTML injection, bad keys),
+  install/uninstall/delete, reserved folder, a deleted bundled theme is not re-added after a restart.
+- Browser test with Playwright (2026-12-21): theme menu, Empire colours/texts, reload without flash and with the page kept, Themes view,
+  template download → edit → upload, bad file by drop (error dialog), install, use, uninstall active → dark, delete, switch while editing.
 

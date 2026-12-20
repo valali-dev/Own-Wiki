@@ -83,6 +83,7 @@ async function buildTree(dir, rel = '') {
     const r = rel ? rel + '/' + e.name : e.name;
     if (e.isDirectory()) {
       if (e.name === 'assets') continue; // do not show images in the tree
+      if (!rel && e.name === 'themes') continue; // data/themes/ holds the installed themes, not wiki pages
       nodes.push({ type: 'folder', name: e.name, path: r, children: await buildTree(path.join(dir, e.name), r) });
     } else if (e.isFile() && /\.md$/i.test(e.name)) {
       nodes.push({ type: 'page', name: e.name.replace(/\.md$/i, ''), path: r });
@@ -163,6 +164,108 @@ async function deletePins(rel) {
   const next = pins.filter(x => x !== rel && !x.startsWith(rel + '/'));
   if (next.length !== pins.length) await writePins(next);
 }
+
+// ---------- Themes ----------
+// A theme is one JSON file: { name, version, base: "dark"|"light", colors: {...}, texts: {...} }.
+// Only colours and texts, no CSS or JavaScript. Stored in DATA_DIR/themes/<id>.json (backed up with data/),
+// the list of installed themes in DATA_DIR/themes-installed.json. "light" and "dark" are built into the app.
+const THEMES_DIR = path.join(DATA_DIR, 'themes');
+const THEMES_STATE = path.join(DATA_DIR, 'themes-installed.json');
+const BUNDLED_THEMES = path.join(__dirname, 'themes'); // themes shipped with the app (copied once on first start)
+const THEME_COLOR_KEYS = ['bg', 'panel', 'fg', 'muted', 'line', 'hover', 'accent', 'accentFg', 'head', 'headText', 'danger', 'code',
+  'shelf', 'book', 'chapter', 'page', 'link', 'headLine', 'tableHead', 'tableHeadText', 'codeLine'];
+const MAX_THEME_BYTES = 256 * 1024;
+const COLOR_RE = /^(#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|transparent|(rgb|hsl)a?\([0-9.,%\s/]+\))$/i;
+const themeId = name => String(name).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+// Check a theme object; returns { theme } or { errors: [...] } (messages are shown to the user as they are).
+function validateTheme(t) {
+  const errors = [];
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return { errors: ['The file must contain one JSON object.'] };
+  const name = typeof t.name === 'string' ? t.name.trim() : '';
+  if (!name || name.length > 60) errors.push('"name" is missing or longer than 60 characters.');
+  const id = themeId(name);
+  if (name && !id) errors.push('"name" must contain letters or digits.');
+  if (id === 'light' || id === 'dark') errors.push('"' + name + '" is the name of a built-in theme, choose another name.');
+  if (t.version !== undefined && (typeof t.version !== 'string' || t.version.length > 20)) errors.push('"version" must be a short text like "1.0".');
+  if (t.base !== undefined && t.base !== 'dark' && t.base !== 'light') errors.push('"base" must be "dark" or "light".');
+  const colors = {};
+  if (t.colors !== undefined) {
+    if (!t.colors || typeof t.colors !== 'object' || Array.isArray(t.colors)) errors.push('"colors" must be an object.');
+    else for (const [k, v] of Object.entries(t.colors)) {
+      if (!THEME_COLOR_KEYS.includes(k)) errors.push('Unknown colour "' + k + '". Allowed: ' + THEME_COLOR_KEYS.join(', ') + '.');
+      else if (typeof v !== 'string' || !COLOR_RE.test(v.trim())) errors.push('Colour "' + k + '" must look like #1a2b3c, rgb(...) or hsl(...).');
+      else colors[k] = v.trim();
+    }
+  }
+  const texts = {};
+  if (t.texts !== undefined) {
+    if (!t.texts || typeof t.texts !== 'object' || Array.isArray(t.texts)) errors.push('"texts" must be an object.');
+    else {
+      const entries = Object.entries(t.texts);
+      if (entries.length > 1000) errors.push('Too many texts (max 1000).');
+      for (const [k, v] of entries) {
+        if (!/^[a-zA-Z0-9.]{1,60}$/.test(k)) errors.push('Text key "' + String(k).slice(0, 60) + '" is not valid.');
+        else if (typeof v !== 'string' || v.length > 300) errors.push('Text "' + k + '" must be a text of at most 300 characters.');
+        else if (/[<>"`]/.test(v)) errors.push('Text "' + k + '" must not contain < > " or `.');
+        else texts[k] = v;
+      }
+    }
+  }
+  if (errors.length) return { errors: errors.slice(0, 20) };
+  return { theme: { id, name, version: t.version || '', base: t.base || 'dark', colors, texts } };
+}
+async function readThemeState() {
+  try { const v = JSON.parse(await fsp.readFile(THEMES_STATE, 'utf8')); return Array.isArray(v.installed) ? v.installed.filter(x => typeof x === 'string') : []; }
+  catch { return []; }
+}
+async function writeThemeState(installed) {
+  const tmp = THEMES_STATE + '.tmp-' + process.pid;
+  await fsp.writeFile(tmp, JSON.stringify({ installed: [...new Set(installed)] }, null, 2), 'utf8');
+  await fsp.rename(tmp, THEMES_STATE);
+}
+async function writeTheme(theme) {
+  await fsp.mkdir(THEMES_DIR, { recursive: true });
+  const { id, ...data } = theme;
+  const file = path.join(THEMES_DIR, id + '.json');
+  const tmp = file + '.tmp-' + process.pid;
+  await fsp.writeFile(tmp, JSON.stringify(data, null, 2), 'utf8');
+  await fsp.rename(tmp, file);
+}
+async function listThemes() {
+  const installed = await readThemeState();
+  let files = [];
+  try { files = await fsp.readdir(THEMES_DIR); } catch { return []; }
+  const out = [];
+  for (const f of files) {
+    if (!/^[a-z0-9-]+\.json$/.test(f)) continue;
+    try {
+      const r = validateTheme(JSON.parse(await fsp.readFile(path.join(THEMES_DIR, f), 'utf8')));
+      if (r.theme && r.theme.id + '.json' === f) out.push({ ...r.theme, installed: installed.includes(r.theme.id) });
+    } catch { /* broken file: not listed */ }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name, 'en'));
+}
+// First start (no themes folder yet): copy the bundled themes (e.g. Empire) and install them.
+function seedThemes() {
+  if (fs.existsSync(THEMES_DIR)) return;
+  fs.mkdirSync(THEMES_DIR, { recursive: true });
+  const installed = [];
+  let files = [];
+  try { files = fs.readdirSync(BUNDLED_THEMES).filter(f => f.endsWith('.json')); } catch { /* none bundled */ }
+  for (const f of files) {
+    try {
+      const r = validateTheme(JSON.parse(fs.readFileSync(path.join(BUNDLED_THEMES, f), 'utf8')));
+      if (!r.theme) { console.error('Bundled theme ' + f + ' is invalid:', r.errors.join(' ')); continue; }
+      const { id, ...data } = r.theme;
+      fs.writeFileSync(path.join(THEMES_DIR, id + '.json'), JSON.stringify(data, null, 2));
+      installed.push(id);
+    } catch (e) { console.error('Could not copy bundled theme ' + f + ':', e.message); }
+  }
+  fs.writeFileSync(THEMES_STATE, JSON.stringify({ installed }, null, 2));
+}
+seedThemes();
+// "themes" at the top level belongs to the app, not to the wiki
+const isReservedTop = rel => String(rel).split('/').filter(Boolean)[0] === 'themes';
 
 // ---------- HTTP helpers ----------
 function readBody(req, limit) {
@@ -280,6 +383,37 @@ async function handle(req, res) {
     return send(res, 200, { ok: true });
   }
 
+  // Themes: list, upload (raw JSON body), install/uninstall, delete
+  if (p === '/api/themes' && m === 'GET') return send(res, 200, { themes: await listThemes() });
+  if (p === '/api/themes' && m === 'POST') {
+    const body = await readBody(req, MAX_THEME_BYTES);
+    let data;
+    try { data = JSON.parse(body.toString('utf8')); } catch { return send(res, 400, { error: 'This is not a valid JSON file.' }); }
+    const r = validateTheme(data);
+    if (r.errors) return send(res, 400, { error: 'The theme has problems:\n- ' + r.errors.join('\n- ') });
+    await writeTheme(r.theme);
+    const installed = await readThemeState();
+    return send(res, 200, { ok: true, theme: { ...r.theme, installed: installed.includes(r.theme.id) } });
+  }
+  if (p === '/api/themes/state' && m === 'PUT') {
+    const { id, installed } = await readJson(req);
+    if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id) || typeof installed !== 'boolean') throw httpErr(400, 'Invalid request');
+    if (!fs.existsSync(path.join(THEMES_DIR, id + '.json'))) throw httpErr(404, 'Theme not found');
+    const list = (await readThemeState()).filter(x => x !== id);
+    if (installed) list.push(id);
+    await writeThemeState(list);
+    return send(res, 200, { ok: true });
+  }
+  if (p === '/api/themes' && m === 'DELETE') {
+    const id = url.searchParams.get('id') || '';
+    if (!/^[a-z0-9-]{1,40}$/.test(id)) throw httpErr(400, 'Invalid theme id');
+    const file = path.join(THEMES_DIR, id + '.json');
+    if (!fs.existsSync(file)) throw httpErr(404, 'Theme not found');
+    await fsp.unlink(file);
+    await writeThemeState((await readThemeState()).filter(x => x !== id));
+    return send(res, 200, { ok: true });
+  }
+
   // Pins (shared by every device): GET returns the list, PUT replaces it.
   if (p === '/api/pins' && m === 'GET') return send(res, 200, { pins: await readPins() });
   if (p === '/api/pins' && m === 'PUT') {
@@ -296,6 +430,7 @@ async function handle(req, res) {
   }
   if (p === '/api/page' && m === 'PUT') {
     const { path: rel, content } = await readJson(req); requireMd(rel);
+    if (isReservedTop(rel)) throw httpErr(400, '"themes" is reserved for the app');
     if (typeof content !== 'string') throw httpErr(400, 'content is missing');
     const abs = safePath(rel);
     await fsp.mkdir(path.dirname(abs), { recursive: true });
@@ -306,11 +441,13 @@ async function handle(req, res) {
   }
   if (p === '/api/folder' && m === 'POST') {
     const { path: rel } = await readJson(req);
+    if (isReservedTop(rel)) throw httpErr(400, '"themes" is reserved for the app');
     await fsp.mkdir(safePath(rel), { recursive: true });
     return send(res, 200, { ok: true });
   }
   if (p === '/api/rename' && m === 'POST') {
     const { from, to } = await readJson(req);
+    if (isReservedTop(from) || isReservedTop(to)) throw httpErr(400, '"themes" is reserved for the app');
     const a = safePath(from), b = safePath(to);
     if (a === DATA_DIR || b === DATA_DIR) throw httpErr(400, 'Invalid');
     if (fs.existsSync(b)) throw httpErr(409, 'Target already exists');
@@ -321,6 +458,7 @@ async function handle(req, res) {
   }
   if (p === '/api/item' && m === 'DELETE') {
     const rel = url.searchParams.get('path') || '';
+    if (isReservedTop(rel)) throw httpErr(400, '"themes" is reserved for the app');
     const abs = safePath(rel);
     if (abs === DATA_DIR) throw httpErr(400, 'Invalid');
     await fsp.rm(abs, { recursive: true, force: true });

@@ -36,8 +36,12 @@ test/smoke.js        Server tests (node test/smoke.js)
 test/render.js       Markdown renderer + XSS tests (node test/render.js)
 test/assets.js       Assets API tests (node test/assets.js)
 test/zip.js          ZIP writer tests (node test/zip.js)
+test/pins.js         Pins API tests (node test/pins.js)
+test/themes.js       Themes API tests (node test/themes.js)
+test/texts.js        Text keys, theme colours, bundled themes (node test/texts.js)
 test/cm6-vendor.js   CM6 vendor integrity test (node test/cm6-vendor.js)
 test/app-lint.js     app.js lint for `$("#...")` bug (node test/app-lint.js)
+themes/              Themes bundled with the app (copied into data/themes/ on the first start)
 tools/fetch-cm6.mjs  Downloads and verifies CM6 vendor packages (node tools/fetch-cm6.mjs)
 Dockerfile
 docker-compose.yml
@@ -48,6 +52,12 @@ data/assets/         uploaded images
 ## Update
 
 `git pull`, then `docker compose up -d --build` in `mdwiki/`. A plain `docker compose restart` is NOT enough because `public/` and `lib/` are baked into the image.
+
+## Themes
+
+Account menu → "Manage themes…": drop a theme file (`.json`, colours and texts only) into the Themes view, click "Install",
+then pick it in the account menu. "Download template" gives a file with every colour and text to start from.
+Light and Dark are built in; the Empire theme is bundled (`themes/empire.json`) and installed on the first start.
 
 ## Mobile layout
 
