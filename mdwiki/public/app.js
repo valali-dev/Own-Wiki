@@ -1205,7 +1205,7 @@ function renderRecentBox() {
   $("recentBox").hidden = !list.length;
   if (!list.length) return;
   $("recentBox").innerHTML =
-    `<h2 class="vh">${ico("page")}<span>${esc(t("recent.title"))}</span></h2><div class="recent-list">` +
+    `<h2 class="vh"><svg><use href="#i-recent"/></svg><span>${esc(t("recent.title"))}</span></h2><div class="recent-list">` +
     list
       .map((p) => {
         const n = index.get(p);
