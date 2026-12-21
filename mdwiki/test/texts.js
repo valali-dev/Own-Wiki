@@ -22,8 +22,9 @@ const code = app.replace(/^\s*\/\/.*$/gm, ''); // ignore comment lines
 const used = new Set([...code.matchAll(/\bt[f]?\(\s*"([a-zA-Z0-9.]+)"/g)].map(m => m[1]));
 for (const m of html.matchAll(/data-t(?:-title|-ph)?="([^"]+)"/g)) used.add(m[1]);
 for (const k of ['shelf', 'book', 'chapter', 'page']) { used.add('level.' + k); used.add('level.' + k + '.plural'); }
+for (const k of ['save', 'bold', 'italic', 'link', 'quickSearch', 'edit', 'closeEditor', 'back']) used.add('key.' + k); // t("key." + id)
 for (const k of ['empty.noShelves', 'empty.noBooks', 'empty.noChapters', 'prompt.newPage.root', 'prompt.newFolder.root', 'status.saved']) used.add(k);
-const missing = [...used].filter(k => !(k in DEFAULT_TEXT));
+const missing = [...used].filter(k => !k.endsWith('.') && !(k in DEFAULT_TEXT)); // "key." is a prefix (t("key." + id)), its keys are added above
 ok(missing.length === 0, 'every used text key is in DEFAULT_TEXT' + (missing.length ? ': missing ' + missing.join(', ') : ''));
 ok(Object.keys(DEFAULT_TEXT).length > 100, 'DEFAULT_TEXT has all texts (' + Object.keys(DEFAULT_TEXT).length + ')');
 ok(Object.values(DEFAULT_TEXT).every(v => !/[<>"`]/.test(v)), 'default texts follow the theme rule (no < > " `), so the template can be uploaded as it is');

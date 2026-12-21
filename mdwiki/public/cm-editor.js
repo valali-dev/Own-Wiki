@@ -12,7 +12,7 @@ import { tags as t } from "./vendor/cm6/@lezer__highlight.js";
 // Creates a Markdown editor inside `host`.
 // opts.value     initial text
 // opts.onUpdate  called with the full text on every change
-// opts.onCommand called as onCommand(name, view) for Alt-b / Alt-i / Alt-l / Alt-s; return true if handled
+// opts.onCommand kept for compatibility (no longer used: the shortcuts live in app.js)
 // opts.showSpaces show spaces as small dots and tabs as arrows (setting "Show spaces", like VS Code)
 export function createEditor(host, { value = "", onUpdate, onCommand, showSpaces = false } = {}) {
   const editable = new Compartment();
@@ -60,11 +60,8 @@ export function createEditor(host, { value = "", onUpdate, onCommand, showSpaces
       doc: value,
       extensions: [
         keymap.of([
-          // All wiki shortcuts use Alt (not Ctrl). Alt-k is the quick search, so the link is Alt-l.
-          { key: "Alt-b", run: run("bold") },
-          { key: "Alt-i", run: run("italic") },
-          { key: "Alt-l", run: run("link") },
-          { key: "Alt-s", run: run("save") },
+          // The wiki shortcuts (save, bold, italic, link ...) are NOT here: app.js handles them in a capture-phase
+          // keydown listener before CM6 sees the key, so they can be changed in the settings.
           indentWithTab,
         ]),
         history(),

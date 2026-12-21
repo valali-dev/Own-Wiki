@@ -286,6 +286,14 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 .setting-label { display: block; }
 .setting-hint { display: block; font-size: 13px; }
 
+.key-list { display: grid; gap: 4px; margin-top: 8px; }
+.key-row { display: flex; align-items: center; gap: 8px; padding: 4px; }
+.key-name { flex: 0 0 260px; }
+.key-btn { min-width: 150px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; text-align: center; }
+.key-btn.unset { color: var(--muted); font-family: inherit; }
+.key-btn.capturing { border-color: var(--accent); color: var(--accent); }
+.key-small { font-size: 13px; padding: 4px 8px; }
+
 /* ===== Toasts: bottom right, about as wide as the right side panel; newest at the bottom ===== */
 #toasts { position: fixed; right: 12px; bottom: 12px; z-index: 90; width: 260px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; pointer-events: none; }
 .toast { pointer-events: auto; display: flex; align-items: flex-start; gap: 8px; padding: 10px 8px 10px 12px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-left: 4px solid var(--accent); box-shadow: 4px 4px 0 rgba(0,0,0,.35); font-size: 14px; animation: toast-in .18s ease-out; }

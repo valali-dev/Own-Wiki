@@ -103,7 +103,7 @@
     "status.saving": "Processing...",
     "status.unsaved": "Pending",
     "status.uploading": "Transmitting...",
-    "status.useAltS": "Use Alt+S to confirm",
+    "status.useAltS": "Use {key} to confirm",
     "themes.title": "Imperial designs",
     "toast.backup": "Archives secured",
     "toast.deleted": "{path} eliminated",

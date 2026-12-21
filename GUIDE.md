@@ -206,12 +206,12 @@ Rules:
 - `public/cm-editor.js` is the glue module. It exports `createEditor(host, { value, onUpdate, onCommand })` and returns
   `{ view, getValue, setValue, focus, setDisabled }`. It uses the Markdown language, a `HighlightStyle` built only from the CSS variables of
   `style.css` (headings use `--head-text`, NOT `--head`), bracket matching, history, line wrapping, an editable `Compartment`, and a keymap that
-  routes **Alt-b / Alt-i / Alt-l / Alt-s** to `onCommand(name, view)` (return `true` = handled) plus `indentWithTab`.
+  has only `indentWithTab` plus the default keymaps: the wiki shortcuts are handled in `app.js` (section 18, configurable).
 - `app.js` loads it lazily with `import("./cm-editor.js").catch(() => null)` and keeps the `<textarea id="editor">` as fallback. Helpers:
   `editorValue()`, `setEditorValue()`, `setEditorDisabled()`, `editorFocus()`. `#cmHost` is shown when CM6 is active, `#editor` otherwise.
   `pageContent` changes only in `save()`, never in the `onUpdate` callback. The global Alt+S handler is guarded with `if (e.defaultPrevented) return;`.
-- Shortcuts are **Alt only** (`altOnly(e)`: Alt without Ctrl/Meta/Shift, so AltGr characters keep working), matched by `e.code` (`KeyB`, ...) in the textarea fallback.
-  Link is **Alt+L** because Alt+K is the quick search. Ctrl+S while editing only blocks the browser's "Save page as" and shows "Use Alt+S to save".
+- Shortcuts are configurable per browser (section 18). Defaults use Alt (Alt+S/B/I/L/K); Ctrl+S while editing only blocks the browser's
+  "Save page as" and shows "Use <save key> to save".
 - Bold/italic/link shortcuts: with a selection they wrap it and keep the inner text selected; with an empty selection they insert prefix+suffix and
   put the cursor between them; link inserts `[selected](url)` and selects `url`. CM6 uses `state.changeByRange`.
 - `test/app-lint.js` fails if `app.js` contains `$("#...")`: in `app.js` `$` is `getElementById`, so a `#` never finds the element.
@@ -448,7 +448,7 @@ Rules for tests and AI helpers:
 
 ## 15. Package 2 (added 2026-12-20)
 
-### Shortcuts: Alt, not Ctrl (wish of the user, keep it that way for new shortcuts)
+### Shortcuts: Alt, not Ctrl (wish of the user, keep it that way for new defaults; since 2026-12-21 changeable in the settings, section 18)
 | Shortcut | Where | Does |
 |---|---|---|
 | Alt+S | editor | save and stay in the editor |
@@ -561,8 +561,17 @@ One JSON file, **only colours and texts** (no CSS, no JavaScript, no logo; wish 
   The side that is scrolled leads; the programmatic scroll of the other side is ignored for ~120 ms (no ping-pong). `editorTopLine()` /
   `editorScrollToLine()` take CM6's `documentPadding` into account, and the editor target is applied again two frames later because CM6
   corrects the estimated heights of lines it has not drawn yet. While typing the preview follows the editor. Textarea fallback: proportional only.
+- **Keyboard shortcuts** (`settings.keys`, per browser, because every keyboard is different, e.g. extra keys like F13):
+  `KEY_ACTIONS` lists the actions with their default combo and where they work (`editor`, `page`, `app`): save, bold, italic, link,
+  quick search (defaults Alt+S/B/I/L/K) and edit page, close editor, back (no default). A combo is `Ctrl+Alt+Shift+Meta+<e.code>`
+  (only the pressed modifiers), e.g. `Alt+KeyS`, `F13`; `keyLabel()` shows it as `Alt+S`. ONE capture-phase `keydown` listener runs the
+  actions for CM6 and the textarea alike (`stopPropagation`, so CM6 does not handle the key too); it does nothing while a dialog or the
+  quick search is open. Settings: click a shortcut, press the new keys (Esc cancels); a combo needs Ctrl/Alt/Meta or a non-typing key
+  (F1-F24, Insert, Pause, ...), duplicates are refused with a dialog; "Reset" and "Remove" per row. `updateKeyTexts()` keeps the Save tooltip
+  in step. "Close the editor" asks about unsaved changes like the Close button.
 - Adding a setting: a key in `SETTINGS_DEFAULT`, a `row(...)` in `showSettings()`, texts in `DEFAULT_TEXT` (`settings.*`), and the code that uses it.
 - Tested with Playwright (2026-12-21): settings view, toggle stored and toast, dots and tab arrows in the editor, switching off while editing;
   scroll sync with tall images and long tables (editor → preview and preview → editor land on the same heading, mouse wheel, typing,
-  no ping-pong, setting off stops it).
+  no ping-pong, setting off stops it); shortcuts: rebind save to F13 (simulated key event), plain letter and duplicate refused, Esc cancels,
+  F14 opens the editor, old Alt+S no longer saves, Alt+B still bold in CM6, Ctrl+S hint names F13, close shortcut, reset, kept after reload.
 

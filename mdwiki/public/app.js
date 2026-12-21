@@ -141,7 +141,8 @@ const DEFAULT_TEXT = {
   "editor.autosaveOff": "Autosave: off",
   "editor.autosaveTitle": "Toggle autosave",
   "editor.save": "Save",
-  "editor.saveTitle": "Save and close (Alt+S saves and stays in the editor)",
+  "editor.saveTitle": "Save and close ({key} saves and stays in the editor)",
+  "editor.saveTitleNoKey": "Save and close",
   "editor.close": "Close",
   // Status line
   "status.unsaved": "Unsaved",
@@ -152,7 +153,7 @@ const DEFAULT_TEXT = {
   "status.preparingExport": "Preparing export...",
   "status.uploading": "Uploading...",
   "status.closeEditorToSearch": "Close the editor to search",
-  "status.useAltS": "Use Alt+S to save",
+  "status.useAltS": "Use {key} to save",
   // Dialogs
   "dialog.ok": "OK",
   "dialog.cancel": "Cancel",
@@ -208,6 +209,24 @@ const DEFAULT_TEXT = {
   "settings.syncScroll": "Scroll editor and preview together",
   "settings.syncScrollHint": "In “Markdown + Preview” the preview follows the editor and the editor follows the preview, section by section.",
   "toast.settingSaved": "Setting saved",
+  "toast.keySaved": "{action}: {key}",
+  // Keyboard shortcuts (Settings)
+  "settings.keys": "Keyboard shortcuts",
+  "settings.keysIntro": "Click a shortcut and press the new keys (Esc cancels). Use Alt, Ctrl or a free key like F13, so normal typing keeps working. Saved in this browser only, so every device can have its own.",
+  "settings.keyPress": "Press keys…",
+  "settings.keyNone": "Not set",
+  "settings.keyReset": "Reset",
+  "settings.keyClear": "Remove",
+  "settings.keyTaken": "{key} is already used for “{action}”.",
+  "settings.keyInvalid": "{key} cannot be used alone: add Alt, Ctrl or Meta, or use a free key like F13, so normal typing keeps working.",
+  "key.save": "Save (stay in the editor)",
+  "key.bold": "Bold",
+  "key.italic": "Italic",
+  "key.link": "Insert link",
+  "key.quickSearch": "Quick search",
+  "key.edit": "Edit the open page",
+  "key.closeEditor": "Close the editor",
+  "key.back": "Back (arrow at the top left)",
   // Toasts (short confirmations at the bottom right)
   "toast.close": "Close",
   "toast.saved": "Saved “{name}”",
@@ -1018,6 +1037,9 @@ function applyStaticTexts() {
   }
   for (const el of document.querySelectorAll("[data-t-ph]")) el.placeholder = t(el.dataset.tPh);
   document.title = t("logo.title");
+  try {
+    updateKeyTexts(); // not yet possible during the very first call at load time (settings not defined yet)
+  } catch (e) {}
 }
 // opts.announce: show a toast with the theme's name (when the user picks a theme, not on start-up)
 function applyTheme(id, opts = {}) {
@@ -1627,12 +1649,12 @@ function registerEditorScrollSync() {
 // ---- Settings (account menu → "Settings…"), stored per browser ----
 const SETTINGS_DEFAULT = { showSpaces: false, syncScroll: true };
 let settings = { ...SETTINGS_DEFAULT, ...(store.getJson("settings", {}) || {}) };
-function setSetting(key, value) {
+function setSetting(key, value, opts = {}) {
   settings = { ...settings, [key]: value };
   store.setJson("settings", settings);
   if (key === "showSpaces" && cmEditor && cmEditor.setShowSpaces) cmEditor.setShowSpaces(value); // open editor follows at once
   if (key === "syncScroll" && value) syncFromEditor();
-  toast(t("toast.settingSaved"));
+  if (!opts.silent) toast(t("toast.settingSaved"));
 }
 // Full width like the Themes view. One setting for now; new ones go into SETTINGS_DEFAULT and get a row here.
 function showSettings() {
@@ -1646,7 +1668,22 @@ function showSettings() {
       `<p class="muted">${esc(t("settings.intro"))}</p>` +
       `<h2 class="settings-group">${esc(t("settings.editor"))}</h2>` +
       row("showSpaces", t("settings.showSpaces"), t("settings.showSpacesHint")) +
-      row("syncScroll", t("settings.syncScroll"), t("settings.syncScrollHint")),
+      row("syncScroll", t("settings.syncScroll"), t("settings.syncScrollHint")) +
+      `<h2 class="settings-group">${esc(t("settings.keys"))}</h2>` +
+      `<p class="muted setting-hint">${esc(t("settings.keysIntro"))}</p>` +
+      `<div class="key-list">` +
+      KEY_ACTIONS.map((a) => {
+        const k = keyOf(a.id);
+        const capturing = keyCapture === a.id;
+        return (
+          `<div class="key-row"><span class="key-name">${esc(t("key." + a.id))}</span>` +
+          `<button class="key-btn${capturing ? " capturing" : ""}${k ? "" : " unset"}" data-key-capture="${esc(a.id)}">${esc(capturing ? t("settings.keyPress") : keyLabel(k))}</button>` +
+          (k !== a.def ? `<button class="key-small" data-key-reset="${esc(a.id)}">${esc(t("settings.keyReset"))}</button>` : "") +
+          (k ? `<button class="key-small" data-key-clear="${esc(a.id)}">${esc(t("settings.keyClear"))}</button>` : "") +
+          `</div>`
+        );
+      }).join("") +
+      `</div>`,
   );
   $("layout").classList.add("wide");
   chrome(t("settings.title"));
@@ -1655,6 +1692,57 @@ $("view").addEventListener("change", (e) => {
   const box = e.target.closest("input[data-setting]");
   if (box && currentRender === showSettings) setSetting(box.dataset.setting, box.checked);
 });
+function setKey(id, combo) {
+  setSetting("keys", { ...(settings.keys || {}), [id]: combo }, { silent: true });
+  updateKeyTexts();
+  toast(tf("toast.keySaved", { action: t("key." + id), key: keyLabel(combo) }));
+}
+$("view").addEventListener("click", (e) => {
+  if (currentRender !== showSettings) return;
+  const cap = e.target.closest("[data-key-capture]");
+  const reset = e.target.closest("[data-key-reset]");
+  const clear = e.target.closest("[data-key-clear]");
+  if (cap) {
+    keyCapture = keyCapture === cap.dataset.keyCapture ? null : cap.dataset.keyCapture;
+    return showSettings();
+  }
+  if (reset) return setKey(reset.dataset.keyReset, KEY_ACTIONS.find((a) => a.id === reset.dataset.keyReset).def), showSettings();
+  if (clear) return setKey(clear.dataset.keyClear, ""), showSettings();
+  if (keyCapture) {
+    keyCapture = null;
+    showSettings();
+  }
+});
+// While a shortcut button waits: the next combo becomes the new shortcut (Esc cancels)
+document.addEventListener(
+  "keydown",
+  async (e) => {
+    if (!keyCapture) return;
+    if (e.code === "Escape") {
+      e.preventDefault();
+      keyCapture = null;
+      return showSettings();
+    }
+    const combo = comboFromEvent(e);
+    if (!combo) return; // only a modifier so far
+    e.preventDefault();
+    e.stopPropagation();
+    const id = keyCapture;
+    keyCapture = null;
+    if (!comboAllowed(combo)) {
+      await uiAlert(tf("settings.keyInvalid", { key: keyLabel(combo) }));
+      return showSettings();
+    }
+    const other = KEY_ACTIONS.find((a) => a.id !== id && keyOf(a.id) === combo);
+    if (other) {
+      await uiAlert(tf("settings.keyTaken", { key: keyLabel(combo), action: t("key." + other.id) }));
+      return showSettings();
+    }
+    setKey(id, combo);
+    showSettings();
+  },
+  true,
+);
 $("openSettings").onclick = async () => {
   $("acctMenu").hidden = true;
   if (await leaveEditor()) showSettings();
@@ -2120,26 +2208,9 @@ async function openEditor() {
     if (!$("preview").hidden) {
       renderPreview(val);
     }
-  }, (name, view) => {
-    if (name === "save") {
-      save().catch((x) => uiAlert(x.message));
-      return true;
-    }
-    // Handle Alt+B (bold), Alt+I (italic), Alt+L (link) for CM6
-    if (name === "bold") {
-      cmWrapSelection(view, "**", "**");
-      return true;
-    }
-    if (name === "italic") {
-      cmWrapSelection(view, "*", "*");
-      return true;
-    }
-    if (name === "link") {
-      cmInsertLink(view);
-      return true;
-    }
-    return false;
   });
+  // Shortcuts (save, bold, italic, link ...) are handled for CM6 and the textarea alike by the keydown listener
+  // of "Keyboard shortcuts" below (configurable in the settings).
 
   if (!cmActive) {
     useTextareaFallback();
@@ -2246,36 +2317,6 @@ $("editor").addEventListener("input", () => {
       raf = 0;
       renderPreview();
     });
-});
-
-// Textarea fallback: Alt+B (bold), Alt+I (italic), Alt+L (link). e.code = physical key, so it works on every keyboard layout.
-// Alt alone only: AltGr (= Ctrl+Alt on Windows) must keep typing characters.
-const altOnly = (e) => e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
-$("editor").addEventListener("keydown", (e) => {
-  if (!altOnly(e)) return;
-  if (e.code === "KeyB") {
-    e.preventDefault();
-    wrapSelection("**", "**");
-  } else if (e.code === "KeyI") {
-    e.preventDefault();
-    wrapSelection("*", "*");
-  } else if (e.code === "KeyL") {
-    e.preventDefault();
-    insertLink();
-  }
-});
-
-// Global Alt+S: save and stay in the editor. Guarded with defaultPrevented so CM6's Alt-s doesn't save twice.
-document.addEventListener("keydown", (e) => {
-  if (e.defaultPrevented || !editing) return;
-  if (altOnly(e) && e.code === "KeyS") {
-    e.preventDefault();
-    save().catch((x) => uiAlert(x.message));
-  } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === "KeyS") {
-    // Ctrl+S is not a wiki shortcut any more; only stop the browser's "Save page as" dialog and point to Alt+S
-    e.preventDefault();
-    setStatus(t("status.useAltS"));
-  }
 });
 
 // ---- Image upload (paste / drag-and-drop) ----
@@ -2677,13 +2718,86 @@ function openQuickSearch() {
   draw();
   input.focus();
 }
-document.addEventListener("keydown", (e) => {
-  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  if (e.code !== "KeyK" && e.key.toLowerCase() !== "k") return;
-  if ($("app").hidden || document.querySelector(".modal-back:not(.qs-back)")) return;
-  e.preventDefault();
-  openQuickSearch();
-});
+// ---- Keyboard shortcuts (Settings → Keyboard shortcuts), stored per browser in settings.keys ----
+// A combo is "Ctrl+Alt+Shift+Meta+<KeyboardEvent.code>" (only the modifiers that are pressed), e.g. "Alt+KeyS" or "F13".
+// e.code is the physical key, so it works on every keyboard layout; AltGr (= Ctrl+Alt on Windows) only matches a combo
+// that really contains Ctrl+Alt. One capture-phase listener handles every action for CM6 and the textarea alike.
+const KEY_ACTIONS = [
+  { id: "save", def: "Alt+KeyS", where: "editor" },
+  { id: "bold", def: "Alt+KeyB", where: "editor" },
+  { id: "italic", def: "Alt+KeyI", where: "editor" },
+  { id: "link", def: "Alt+KeyL", where: "editor" },
+  { id: "quickSearch", def: "Alt+KeyK", where: "app" },
+  { id: "edit", def: "", where: "page" },
+  { id: "closeEditor", def: "", where: "editor" },
+  { id: "back", def: "", where: "page" },
+];
+const MODIFIER_CODES = /^(Shift|Control|Alt|Meta|OS|AltGraph|CapsLock|NumLock|Fn)/;
+function comboFromEvent(e) {
+  if (!e.code || MODIFIER_CODES.test(e.code)) return "";
+  return [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Meta", e.code].filter(Boolean).join("+");
+}
+// Readable name: "Alt+KeyS" -> "Alt+S", "Digit1" -> "1", "F13" stays
+function keyLabel(combo) {
+  if (!combo) return t("settings.keyNone");
+  return combo
+    .split("+")
+    .map((p) => p.replace(/^Key([A-Z])$/, "$1").replace(/^Digit(\d)$/, "$1").replace(/^Numpad/, "Num ").replace(/^Arrow/, ""))
+    .join("+");
+}
+// A combo needs Ctrl/Alt/Meta, or a key that never types text (F1-F24 and a few others), so typing keeps working
+function comboAllowed(combo) {
+  const parts = combo.split("+");
+  const code = parts[parts.length - 1];
+  if (parts.some((p) => p === "Ctrl" || p === "Alt" || p === "Meta")) return true;
+  return /^F([1-9]|1\d|2[0-4])$/.test(code) || /^(Insert|Pause|ScrollLock|PrintScreen|ContextMenu|Help)$/.test(code);
+}
+const keyOf = (id) => {
+  const custom = settings.keys && settings.keys[id];
+  return typeof custom === "string" ? custom : KEY_ACTIONS.find((a) => a.id === id).def; // "" = not set
+};
+function runKeyAction(id) {
+  const textarea = !cmEditor;
+  if (id === "save") return save().catch((x) => uiAlert(x.message));
+  if (id === "bold") return textarea ? wrapSelection("**", "**") : cmWrapSelection(cmEditor.view, "**", "**");
+  if (id === "italic") return textarea ? wrapSelection("*", "*") : cmWrapSelection(cmEditor.view, "*", "*");
+  if (id === "link") return textarea ? insertLink() : cmInsertLink(cmEditor.view);
+  if (id === "quickSearch") return openQuickSearch();
+  if (id === "edit") return openEditor();
+  if (id === "closeEditor") return $("closeEdit").click();
+  if (id === "back") return goBack();
+}
+let keyCapture = null; // action id while the settings wait for a new combo
+document.addEventListener(
+  "keydown",
+  (e) => {
+    if (keyCapture || $("app").hidden || e.isComposing) return;
+    if (document.querySelector(".modal-back")) return; // dialogs and the quick search have their own keys
+    const combo = comboFromEvent(e);
+    if (!combo) return;
+    const act = KEY_ACTIONS.find((a) => keyOf(a.id) === combo);
+    if (!act) {
+      // Ctrl+S in the editor (when it is not a wiki shortcut): only stop the browser's "Save page as" dialog
+      if (editing && combo === "Ctrl+KeyS") {
+        e.preventDefault();
+        if (keyOf("save")) setStatus(tf("status.useAltS", { key: keyLabel(keyOf("save")) }));
+      }
+      return;
+    }
+    const n = index.get(sel);
+    if (act.where === "editor" && !editing) return;
+    if (act.where === "page" && (editing || !n || n.type !== "page" || currentRender !== renderPageView)) return;
+    e.preventDefault();
+    e.stopPropagation(); // CM6 must not handle it as well
+    runKeyAction(act.id);
+  },
+  true,
+);
+// Tooltips and hints that show a shortcut follow the settings
+function updateKeyTexts() {
+  const k = keyOf("save");
+  $("save").title = k ? tf("editor.saveTitle", { key: keyLabel(k) }) : t("editor.saveTitleNoKey");
+}
 
 // ---- Start ----
 async function init() {
