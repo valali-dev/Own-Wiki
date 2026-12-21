@@ -2,7 +2,7 @@
 // All CM6 packages are vendored locally in vendor/cm6/ (see tools/fetch-cm6.mjs),
 // all imports rewritten to local paths, so this works fully offline.
 // app.js loads this module dynamically; if anything fails, it falls back to the plain <textarea>.
-import { EditorView, keymap, highlightActiveLine } from "./vendor/cm6/@codemirror__view.js";
+import { EditorView, keymap, highlightActiveLine, highlightWhitespace } from "./vendor/cm6/@codemirror__view.js";
 import { EditorState, Compartment, EditorSelection } from "./vendor/cm6/@codemirror__state.js";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "./vendor/cm6/@codemirror__commands.js";
 import { markdown, markdownLanguage } from "./vendor/cm6/@codemirror__lang-markdown.js";
@@ -13,8 +13,11 @@ import { tags as t } from "./vendor/cm6/@lezer__highlight.js";
 // opts.value     initial text
 // opts.onUpdate  called with the full text on every change
 // opts.onCommand called as onCommand(name, view) for Alt-b / Alt-i / Alt-l / Alt-s; return true if handled
-export function createEditor(host, { value = "", onUpdate, onCommand } = {}) {
+// opts.showSpaces show spaces as small dots and tabs as arrows (setting "Show spaces", like VS Code)
+export function createEditor(host, { value = "", onUpdate, onCommand, showSpaces = false } = {}) {
   const editable = new Compartment();
+  const whitespace = new Compartment();
+  const spacesExt = (on) => (on ? highlightWhitespace() : []);
   const run = (name) => (view) => (onCommand ? onCommand(name, view) : false) || false;
 
   // All colors come from the CSS variables of style.css, so light and dark theme both work.
@@ -23,6 +26,12 @@ export function createEditor(host, { value = "", onUpdate, onCommand } = {}) {
       "&": { backgroundColor: "var(--panel)", color: "var(--fg)" },
       ".cm-content": { caretColor: "var(--fg)" },
       ".cm-gutters": { backgroundColor: "var(--panel)", color: "var(--muted)", border: "none" },
+      // Visible spaces: a small, faint dot in the vertical middle of each space (like VS Code), in the theme's muted colour
+      ".cm-highlightSpace": {
+        backgroundImage: "radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--muted) 60%, transparent) 11%, transparent 13%)",
+        backgroundPosition: "center",
+      },
+      ".cm-highlightTab": { opacity: "0.45" },
     },
     { dark: document.documentElement.dataset.theme === "dark" },
   );
@@ -65,6 +74,7 @@ export function createEditor(host, { value = "", onUpdate, onCommand } = {}) {
         bracketMatching(),
         highlightActiveLine(),
         editable.of(EditorView.editable.of(true)),
+        whitespace.of(spacesExt(showSpaces)),
         EditorView.lineWrapping,
         EditorView.updateListener.of((u) => {
           if (u.docChanged && onUpdate) onUpdate(u.state.doc.toString());
@@ -82,6 +92,7 @@ export function createEditor(host, { value = "", onUpdate, onCommand } = {}) {
     focus: () => view.focus(),
     setDisabled: (d) =>
       view.dispatch({ effects: editable.reconfigure(EditorView.editable.of(!d)) }),
+    setShowSpaces: (on) => view.dispatch({ effects: whitespace.reconfigure(spacesExt(on)) }),
   };
 }
 

@@ -512,14 +512,15 @@ async function handle(req, res) {
     // quotes, angle brackets, ) and control chars; backslash escapes and %XX are kept.
     const urls = [];
     const rx = /\/files\/((?:[^\s"'<>\\)|\u0000-\u001f]|\\.|%[0-9A-Fa-f]{2})+)/g;
-    let m;
-    while ((m = rx.exec(text)) !== null) urls.push('/files/' + m[1]);
+    let hit; // (not "m": that name is the request method in handle())
+    while ((hit = rx.exec(text)) !== null) urls.push('/files/' + hit[1]);
 
     // Each URL: percent-decode (dec), strip the /files/ prefix, validate with safePath,
     // check that it is an existing regular file. Missing files are skipped silently.
     const MAX_TOTAL = 100 * 1024 * 1024;
     let total = 0;
-    const files = new Map(); // decoded rel -> { url, abs, size } (first URL spelling wins)
+    const files = new Map(); // decoded rel -> { abs, size }
+    const linked = new Set(); // every URL spelling that points to a collected file
     for (const u of urls) {
       let rawRel;
       try { rawRel = dec(u.slice('/files/'.length)); } catch { continue; }
@@ -529,19 +530,20 @@ async function handle(req, res) {
       if (fileAbs === DATA_DIR || !fileAbs.startsWith(DATA_DIR + path.sep)) continue;
       const st = await fsp.stat(fileAbs).catch(() => null);
       if (!st || !st.isFile()) continue;
-      if (!files.has(rawRel)) { total += st.size; files.set(rawRel, { url: u, abs: fileAbs, size: st.size }); }
+      linked.add(u);
+      if (!files.has(rawRel)) { total += st.size; files.set(rawRel, { abs: fileAbs, size: st.size }); }
       if (total > MAX_TOTAL) throw httpErr(413, 'Export too large');
     }
 
     // Build the ZIP: first entry = the page (rewritten copy), then one entry per collected file.
     // Only the EXPORTED page text is rewritten; the stored page is never touched.
-    // Each collected "/files/<rel>" becomes the relative "<rel>" (percent-encoding kept).
+    // Each collected "/files/<rel>" becomes the relative "<rel>" in its ORIGINAL spelling, so a "%20" stays "%20"
+    // (a decoded space would break the link in other Markdown viewers). Longest URLs first, so a URL that is the
+    // start of another one (a.png / a.png.bak) cannot cut the longer one apart.
     const entries = [];
     let exportText = text;
-    for (const [rawRel, info] of files) {
-      exportText = exportText.split(info.url).join(rawRel);
-      entries.push({ name: rawRel, data: await fsp.readFile(info.abs) });
-    }
+    for (const u of [...linked].sort((a, b) => b.length - a.length)) exportText = exportText.split(u).join(u.slice('/files/'.length));
+    for (const [rawRel, info] of files) entries.push({ name: rawRel, data: await fsp.readFile(info.abs) });
     entries.unshift({ name: path.basename(abs), data: Buffer.from(exportText, 'utf8') });
 
     const zip = buildZip(entries);

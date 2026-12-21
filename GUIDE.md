@@ -12,6 +12,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Page export (2026-12-16): ZIP with the page and its files, and PDF through the browser print dialog (see section 8).
 - Quick access (2026-12-20): pins (button next to the search bar), own "Last used" box below the shelves box on the home screen,
   quick search on **Alt+K**, back button in the empty area above the page box, far left next to the side panel (see section 14).
+- **Settings** (2026-12-21): account menu → "Settings…", stored per browser; first setting: visible spaces and tabs in the editor (section 18).
 - **Toasts** (2026-12-21): short confirmations at the bottom right for confirmed actions (saved, created, moved, deleted, pinned,
   copied, uploaded, exported, theme changes), see section 17.
 - **Theme system** (2026-12-21): themes are JSON files with colours and texts only; upload, install, uninstall and delete them in
@@ -20,18 +21,13 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - New name **Grimoire** with its own logo (2026-12-21, see section 12 "Name, logo and favicon"); the logo is the same in every theme.
 - Package 2 (2026-12-20): **all shortcuts use Alt, not Ctrl** (Alt+S, Alt+B, Alt+I, Alt+L, Alt+K), the Save button saves and closes the editor
   (Alt+S saves and stays), loading indicator for every request, icons in the Actions panel, log-in lasts 1 day (see section 15).
-- Backup download (`tar.gz` of `data/`, includes `pins.json`) and a nightly cron backup on the server (the script is NOT part of the repo).
+- Backup download (`tar.gz` of `data/`, includes `pins.json`) and a weekly cron backup on the server (the script is NOT part of the repo).
 
 ### Known issues and open points
-1. **`[[Page#Heading]]` and `[[#Heading]]` links do not work in the browser** (browser test on the server, 2026-12-16):
-   the label is shown (`Page > Heading`) but it cannot be clicked; `[[#Heading]]` does nothing. The Node tests pass, so the
-   cause needs debugging in a browser (compare the rendered HTML with what the click handler expects). Not fixed on purpose for now.
-   Plain `[[Page]]` links and `[text](#heading)` links work.
-2. **Page export rewrites links with the decoded name**: `/files/<rel>` becomes the percent-DECODED `<rel>`. For uploaded files
-   (names contain only letters, digits, `.`, `_`, `-`) that is identical to the original. A file whose name has a space or other
-   special characters gets a link like `![x](Book/my image.png)`, which standard Markdown viewers reject (the ZIP entry itself is fine).
-   Planned fix in `server.js`: in the rewrite loop use `info.url.slice('/files/'.length)` (keeps the original `%20`) instead of `rawRel`.
-   Also rename the variable `m` in the scanner loop of that route (it shadows the request method `m`; harmless today).
+1. Fixed 2026-12-21: `[[#Heading]]` rendered as "Page not found" because the renderer read the current page from `globalThis.sel`,
+   but `sel` is a `let` variable (never on `globalThis`). It now uses `sel` and only falls back to `globalThis.sel` (test/render.js).
+   `[[Page#Heading]]` worked in the Playwright test; if it still fails in a real browser, note which page and heading.
+2. Fixed 2026-12-21: the page export kept every link in its original spelling (`%20` stays `%20`), longest URLs first; test in `smoke.js`.
 3. The Docker image broke once because a new top-level folder (`lib/`) was not copied by the `Dockerfile` (fixed 2026-12-16).
    Lesson: every folder `server.js` needs at runtime must be listed in the `Dockerfile` (Node tests run from the source tree and do not notice).
 
@@ -47,7 +43,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 | `node test/zip.js` (ZIP writer) | 9 passed, 0 failed |
 | `node test/cm6-vendor.js` | not run this time (vendor files unchanged) |
 | `node test/app-lint.js` | OK |
-| `node test/smoke.js` (server API, security, export, page export, sessions) | 69 passed, 0 failed |
+| `node test/smoke.js` (server API, security, export, page export incl. names with spaces, sessions) | 72 passed, 0 failed |
 | `node test/pins.js` (pins API, validation, rename/delete keep pins in step) | 19 passed, 0 failed |
 | `node test/themes.js` (themes API, validation, bundled Empire, reserved folder) | 35 passed, 0 failed |
 | `node test/texts.js` (text keys, theme colours, bundled themes, Dockerfile) | 11 passed, 0 failed |
@@ -201,6 +197,8 @@ Rules:
 ## 6. Editor and uploads
 
 ### CodeMirror 6 editor
+- Visible whitespace: `highlightWhitespace()` in a `Compartment`, switched by `createEditor({ showSpaces })` and `setShowSpaces(on)`;
+  the faint middle dot is styled in the editor theme (`.cm-highlightSpace`, colour from `--muted`). The textarea fallback cannot show it.
 - `tools/fetch-cm6.mjs` downloads CodeMirror 6 and all dependencies as ES modules from jsDelivr (`+esm` bundles), rewrites every CDN import to a
   flat local file name, saves the licences and verifies the result. Re-run `node tools/fetch-cm6.mjs` from `mdwiki/` to refresh the editor libs.
 - `public/vendor/cm6/` holds 21 vendored packages (~460 KB, fully offline). Flat naming (`@codemirror__view.js`, slash replaced by `__`) so `./name.js`
@@ -338,7 +336,7 @@ The console prints `mdwiki running on port ...`; open that address in the browse
   `public/` and `lib/` are baked into the image. Check with `docker compose ps` that `mdwiki` is `Up` and shows port `3100`; if the ports are missing, use `docker compose up -d --force-recreate`.
   Data and sessions survive a rebuild. After the update press Ctrl+F5 in the browser (cached JS/CSS).
 - **Refresh the base image** (security updates of `node:22-alpine`) from time to time: `docker compose build --pull`, then `docker compose up -d`.
-- **Backups:** the "Download backup" button in the account menu, plus a nightly cron job on the server (03:00, kept 14 days). The backup script is NOT part of the repo.
+- **Backups:** the "Download backup" button in the account menu, plus a weekly cron job on the server (Friday 20:00, kept 60 days; the server is off at night). The backup script is NOT part of the repo.
   The backup skips dot files.
 
 ## 11. API quick reference
@@ -542,4 +540,14 @@ One JSON file, **only colours and texts** (no CSS, no JavaScript, no logo; wish 
 - All texts are `toast.*` keys in `DEFAULT_TEXT`; the Empire theme has its own wording for some of them.
 - Tested with Playwright (2026-12-21): every toast above, × closes one, max 5, auto close, hover pauses, no toast for autosave,
   Empire texts, visible on a narrow screen.
+
+## 18. Settings (added 2026-12-21)
+
+- Account menu → "Settings…" (`#openSettings`) opens `showSettings()`: full width like the Themes view (`#layout.wide`).
+- Settings are stored **per browser** in `localStorage` (`settings`, an object); `SETTINGS_DEFAULT` holds the defaults.
+  `setSetting(key, value)` saves, applies at once and shows the toast `toast.settingSaved`.
+- Today one setting: **`showSpaces`** "Show spaces and tabs in the editor" (off by default): spaces as small faint dots in the
+  vertical middle, tabs as arrows, like VS Code. Only in the CM6 editor, not in the page view; an open editor follows at once.
+- Adding a setting: a key in `SETTINGS_DEFAULT`, a `row(...)` in `showSettings()`, texts in `DEFAULT_TEXT` (`settings.*`), and the code that uses it.
+- Tested with Playwright (2026-12-21): settings view, toggle stored and toast, dots and tab arrows in the editor, switching off while editing.
 

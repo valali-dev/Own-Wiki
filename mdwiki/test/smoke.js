@@ -200,6 +200,16 @@ function startServer() {
     r = await api('GET', '/api/page?path=Archiv/ExportTarget.md');
     ok(r.data.content.includes('/files/assets/exp-pic.png'), 'the stored page on the server is unchanged');
 
+    // A file name with a space: the exported link keeps %20 (a decoded space breaks Markdown links), the ZIP entry has the real name.
+    fs.writeFileSync(path.join(DATA, 'assets', 'my pic.png'), png2);
+    fs.writeFileSync(path.join(DATA, 'assets', 'my pic.png.bak'), png2);
+    await api('PUT', '/api/page', { path: 'Archiv/Spaces.md', content: '![a](/files/assets/my%20pic.png)\n[b](/files/assets/my%20pic.png.bak)\n![c](/files/assets/my pic.png)\n' });
+    r = await api('GET', '/api/export-page?path=Archiv/Spaces.md');
+    const spEntries = readZip(r.data), spText = spEntries[0].data.toString('utf8');
+    ok(spText.includes('![a](assets/my%20pic.png)'), 'export keeps %20 in a link to a file name with a space');
+    ok(spText.includes('[b](assets/my%20pic.png.bak)'), 'a longer URL with the same start is rewritten correctly');
+    ok(spEntries.some(e => e.name === 'assets/my pic.png') && spEntries.length === 3, 'zip entry uses the real file name (with the space), once');
+
     // Page with no files at all = a zip with exactly one entry.
     r = await api('PUT', '/api/page', { path: 'Archiv/Lonely.md', content: '# Lonely\n\nno files here\n' });
     ok(r.status === 200, 'create lonely page');

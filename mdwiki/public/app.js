@@ -80,6 +80,7 @@ const DEFAULT_TEXT = {
   "nav.search": "Search",
   "acct.title": "Account",
   "acct.themes": "Manage themes…",
+  "acct.settings": "Settings…",
   "acct.downloadBackup": "Download backup",
   "acct.logout": "Log out",
   // Levels
@@ -198,6 +199,13 @@ const DEFAULT_TEXT = {
   "themes.version": "Version {version}",
   "themes.confirmDelete": "Delete the theme {name}? The file is removed from the server.",
   "themes.added": "Theme “{name}” saved. Click “Install” to use it.",
+  // Settings
+  "settings.title": "Settings",
+  "settings.intro": "Settings are saved in this browser, so every device can have its own.",
+  "settings.editor": "Editor",
+  "settings.showSpaces": "Show spaces and tabs in the editor",
+  "settings.showSpacesHint": "Spaces as small dots and tabs as arrows, like in VS Code. Only in the editor, not in the page view.",
+  "toast.settingSaved": "Setting saved",
   // Toasts (short confirmations at the bottom right)
   "toast.close": "Close",
   "toast.saved": "Saved “{name}”",
@@ -322,6 +330,7 @@ async function initCmEditor(initialValue, onUpdate, onCommand) {
     value: initialValue,
     onUpdate,
     onCommand,
+    showSpaces: settings.showSpaces,
   });
   return true;
 }
@@ -687,8 +696,10 @@ const wikiLinkExt = {
     }
   },
   renderer: (token) => {
-    // currentPagePath is the page being rendered (globalThis.sel), or empty string
-    const currentPagePath = globalThis.sel || "";
+    // currentPagePath is the page being rendered, or an empty string. In the browser that is the app's "sel"
+    // (a let variable, so NOT on globalThis: reading only globalThis.sel broke [[#Heading]] until 2026-12-21);
+    // test/render.js runs this block without "sel" and sets globalThis.sel instead.
+    const currentPagePath = (typeof sel === "string" ? sel : globalThis.sel) || "";
     let name = token.name;
     let label = token.label;
     let hasLabel = token.hasLabel;
@@ -1485,6 +1496,40 @@ function registerAssetDropEvents(area) {
     }
   });
 }
+
+// ---- Settings (account menu → "Settings…"), stored per browser ----
+const SETTINGS_DEFAULT = { showSpaces: false };
+let settings = { ...SETTINGS_DEFAULT, ...(store.getJson("settings", {}) || {}) };
+function setSetting(key, value) {
+  settings = { ...settings, [key]: value };
+  store.setJson("settings", settings);
+  if (key === "showSpaces" && cmEditor && cmEditor.setShowSpaces) cmEditor.setShowSpaces(value); // open editor follows at once
+  toast(t("toast.settingSaved"));
+}
+// Full width like the Themes view. One setting for now; new ones go into SETTINGS_DEFAULT and get a row here.
+function showSettings() {
+  currentRender = showSettings;
+  sel = "";
+  const row = (key, label, hint) =>
+    `<label class="setting-row"><input type="checkbox" data-setting="${esc(key)}"${settings[key] ? " checked" : ""}>` +
+    `<span><span class="setting-label">${esc(label)}</span><span class="muted setting-hint">${esc(hint)}</span></span></label>`;
+  setView(
+    title("page", t("settings.title")) +
+      `<p class="muted">${esc(t("settings.intro"))}</p>` +
+      `<h2 class="settings-group">${esc(t("settings.editor"))}</h2>` +
+      row("showSpaces", t("settings.showSpaces"), t("settings.showSpacesHint")),
+  );
+  $("layout").classList.add("wide");
+  chrome(t("settings.title"));
+}
+$("view").addEventListener("change", (e) => {
+  const box = e.target.closest("input[data-setting]");
+  if (box && currentRender === showSettings) setSetting(box.dataset.setting, box.checked);
+});
+$("openSettings").onclick = async () => {
+  $("acctMenu").hidden = true;
+  if (await leaveEditor()) showSettings();
+};
 
 // ---- Themes view (account menu → "Manage themes…") ----
 // Full width (no side panels). Upload a theme file by drop or file picker, install/uninstall, use, delete,

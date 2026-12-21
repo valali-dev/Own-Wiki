@@ -275,6 +275,13 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 .theme-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 760px) { .theme-card { grid-template-columns: 1fr; } .theme-btns { justify-content: flex-start; } }
 
+/* ===== Settings view ===== */
+.settings-group { font-size: 16px; margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.setting-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 4px; cursor: pointer; }
+.setting-row input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
+.setting-label { display: block; }
+.setting-hint { display: block; font-size: 13px; }
+
 /* ===== Toasts: bottom right, about as wide as the right side panel; newest at the bottom ===== */
 #toasts { position: fixed; right: 12px; bottom: 12px; z-index: 90; width: 260px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; pointer-events: none; }
 .toast { pointer-events: auto; display: flex; align-items: flex-start; gap: 8px; padding: 10px 8px 10px 12px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-left: 4px solid var(--accent); box-shadow: 4px 4px 0 rgba(0,0,0,.35); font-size: 14px; animation: toast-in .18s ease-out; }
