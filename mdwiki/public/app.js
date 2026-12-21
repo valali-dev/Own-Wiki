@@ -173,7 +173,7 @@ const DEFAULT_TEXT = {
   "assets.copy": "Copy Markdown link",
   "assets.delete": "Delete",
   "assets.confirmDelete": "Delete {name}? Pages that use it will show a broken image. This cannot be undone.",
-  "assets.copied": "Copied",
+  "assets.copied": "Markdown link copied",
   "assets.copyFailed": "Copying to clipboard failed",
   "assets.empty": "No assets yet. Drop images here.",
   "upload.typeNotAllowed": "File type “{ext}” not allowed. Allowed: png, jpg, jpeg, gif, webp, svg, pdf",
@@ -198,6 +198,23 @@ const DEFAULT_TEXT = {
   "themes.version": "Version {version}",
   "themes.confirmDelete": "Delete the theme {name}? The file is removed from the server.",
   "themes.added": "Theme “{name}” saved. Click “Install” to use it.",
+  // Toasts (short confirmations at the bottom right)
+  "toast.close": "Close",
+  "toast.saved": "Saved “{name}”",
+  "toast.pageCreated": "Page “{name}” created",
+  "toast.folderCreated": "{kind} “{name}” created",
+  "toast.moved": "Moved to {path}",
+  "toast.deleted": "Deleted {path}",
+  "toast.pinned": "Pinned “{name}”",
+  "toast.unpinned": "Unpinned “{name}”",
+  "toast.uploaded": "Uploaded {name}",
+  "toast.assetDeleted": "Deleted {name}",
+  "toast.exported": "Downloaded {file}",
+  "toast.backup": "Backup downloaded",
+  "toast.themeInstalled": "Theme “{name}” installed",
+  "toast.themeUninstalled": "Theme “{name}” uninstalled",
+  "toast.themeDeleted": "Theme “{name}” deleted",
+  "toast.themeActive": "Theme “{name}” in use",
   "themes.notJson": "{file} is not a theme file (.json).",
   "themes.light": "Light",
   "themes.dark": "Dark",
@@ -457,6 +474,45 @@ async function apiRaw(method, url, body) {
 const setStatus = (t) => {
   $("status").textContent = t;
 };
+
+// ---- Toasts: short confirmations at the bottom right ----
+// Only for confirmed actions (saved, created, copied, ...), not for navigation and not for autosave.
+// Errors keep using uiAlert() (they need attention). Newest at the bottom, older ones move up; max TOAST_MAX;
+// each closes after TOAST_MS or with its ×; the mouse over a toast pauses its timer.
+const TOAST_MS = 4000,
+  TOAST_MAX = 5;
+function toast(message) {
+  const box = $("toasts");
+  if (!box) return;
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.setAttribute("role", "status");
+  const text = document.createElement("span");
+  text.className = "toast-text";
+  text.textContent = message; // plain text, never HTML
+  const x = document.createElement("button");
+  x.type = "button";
+  x.className = "toast-x";
+  x.textContent = "×";
+  x.title = t("toast.close");
+  x.setAttribute("aria-label", t("toast.close"));
+  el.append(text, x);
+  let timer = null;
+  const close = () => {
+    clearTimeout(timer);
+    el.remove();
+  };
+  const start = () => {
+    clearTimeout(timer);
+    timer = setTimeout(close, TOAST_MS);
+  };
+  x.onclick = close;
+  el.addEventListener("mouseenter", () => clearTimeout(timer));
+  el.addEventListener("mouseleave", start);
+  box.appendChild(el);
+  while (box.children.length > TOAST_MAX) box.firstElementChild.remove();
+  start();
+}
 
 // ---- Markdown ----
 // Rendered with "marked" (public/vendor/marked.umd.js, served locally so it works offline).
@@ -827,6 +883,7 @@ $("downloadBackup").onclick = async () => {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+    toast(t("toast.backup"));
   } catch (e) {
     await uiAlert(tf("export.failed", { error: e.message }));
   } finally {
@@ -869,6 +926,7 @@ $("exportMd").onclick = async () => {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+    toast(tf("toast.exported", { file: name }));
   } catch (e) {
     await uiAlert(tf("export.failed", { error: e.message }));
   } finally {
@@ -927,7 +985,8 @@ function applyStaticTexts() {
   for (const el of document.querySelectorAll("[data-t-ph]")) el.placeholder = t(el.dataset.tPh);
   document.title = t("logo.title");
 }
-function applyTheme(id) {
+// opts.announce: show a toast with the theme's name (when the user picks a theme, not on start-up)
+function applyTheme(id, opts = {}) {
   const root = document.documentElement;
   let styleEl = document.getElementById("themeStyle");
   const custom = BUILTIN_THEMES.includes(id) ? null : serverThemes.find((x) => x.id === id && x.installed) || null;
@@ -951,6 +1010,7 @@ function applyTheme(id) {
   }
   store.set("theme", id);
   applyStaticTexts();
+  if (opts.announce) toast(tf("toast.themeActive", { name: custom ? custom.name : builtinName(id) }));
   updateAutosaveButton();
   renderThemeMenu();
   // Re-render the dynamic parts (texts from t()) when the app is visible
@@ -983,7 +1043,7 @@ $("themeList").addEventListener("click", (e) => {
   const b = e.target.closest("[data-theme-id]");
   if (!b) return;
   e.stopPropagation();
-  applyTheme(b.dataset.themeId);
+  applyTheme(b.dataset.themeId, { announce: true });
 });
 $("openThemes").onclick = async () => {
   $("acctMenu").hidden = true;
@@ -1282,6 +1342,7 @@ function registerAssetClickHandlers() {
       if (!await uiConfirm(msg, { danger: true })) return;
       try {
         await api("DELETE", "/api/asset?name=" + encodeURIComponent(name));
+        toast(tf("toast.assetDeleted", { name }));
         const data = await api("GET", "/api/assets");
         renderAssets(data.files || []);
       } catch (err) {
@@ -1314,11 +1375,7 @@ function registerAssetClickHandlers() {
           if (!document.execCommand("copy")) throw new Error("Copy failed");
           ta.remove();
         }
-        const prev = $("status").textContent;
-        setStatus(copiedText);
-        setTimeout(() => {
-          if ($("status").textContent === copiedText) setStatus(prev || "");
-        }, 1200);
+        toast(copiedText);
       } catch (err) {
         await uiAlert(t("assets.copyFailed"));
       }
@@ -1492,7 +1549,7 @@ async function uploadThemes(files) {
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) return showLogin();
       if (!res.ok) throw new Error(data.error || tf("error.status", { status: res.status }));
-      setStatus(tf("themes.added", { name: data.theme.name }));
+      toast(tf("themes.added", { name: data.theme.name }));
       // An already active theme that was replaced: apply the new colours/texts at once
       if (activeTheme && activeTheme.id === data.theme.id) {
         await loadThemes();
@@ -1529,7 +1586,7 @@ $("view").addEventListener("click", async (e) => {
   if (e.target.closest("#themeChoose")) return $("themeFile").click();
   if (e.target.closest("#themeTemplate")) return downloadThemeTemplate();
   const use = e.target.closest("[data-theme-use]");
-  if (use) return applyTheme(use.dataset.themeUse);
+  if (use) return applyTheme(use.dataset.themeUse, { announce: true });
   const inst = e.target.closest("[data-theme-install]");
   if (inst) {
     const id = inst.dataset.themeInstall,
@@ -1537,6 +1594,8 @@ $("view").addEventListener("click", async (e) => {
     try {
       await api("PUT", "/api/themes/state", { id, installed: on });
       await loadThemes();
+      const th = serverThemes.find((x) => x.id === id);
+      toast(tf(on ? "toast.themeInstalled" : "toast.themeUninstalled", { name: th ? th.name : id }));
       if (!on && activeTheme && activeTheme.id === id) applyTheme("dark"); // the active theme was uninstalled
     } catch (err) {
       await uiAlert(err.message);
@@ -1549,6 +1608,7 @@ $("view").addEventListener("click", async (e) => {
     try {
       await api("DELETE", "/api/themes?id=" + encodeURIComponent(del.dataset.themeDelete));
       await loadThemes();
+      toast(tf("toast.themeDeleted", { name: del.dataset.name }));
       if (activeTheme && activeTheme.id === del.dataset.themeDelete) applyTheme("dark");
     } catch (err) {
       await uiAlert(err.message);
@@ -1785,6 +1845,7 @@ $("newPage").onclick = async () => {
   const p = (ctx ? ctx.path + "/" : "") + name + ".md";
   try {
     await api("PUT", "/api/page", { path: p, content: "# " + name + "\n\n" });
+    toast(tf("toast.pageCreated", { name }));
     await refresh();
     await go(p);
     openEditor();
@@ -1804,6 +1865,7 @@ $("newFolder").onclick = async () => {
   const p = (ctx ? ctx.path + "/" : "") + name;
   try {
     await api("POST", "/api/folder", { path: p });
+    toast(tf("toast.folderCreated", { kind: what, name }));
     await refresh();
     await go(p);
   } catch (e) {
@@ -1819,6 +1881,7 @@ $("rename").onclick = async () => {
   if (n.type === "page" && !/\.md$/i.test(to)) to += ".md";
   try {
     await api("POST", "/api/rename", { from: n.path, to });
+    toast(tf("toast.moved", { path: to }));
     // Keep "Last used" and the back history in step (the server updates the pins itself)
     recentPages = [...new Set(recentPages.map((p) => remapPath(p, n.path, to)))];
     store.setJson("recentPages", recentPages);
@@ -1840,6 +1903,7 @@ $("delete").onclick = async () => {
   if (!(await leaveEditor())) return;
   try {
     await api("DELETE", "/api/item?path=" + encodeURIComponent(n.path));
+    toast(tf("toast.deleted", { path: n.path }));
     await loadPins(); // the server removed pins of the deleted item
     await refresh();
     await go(n.parent);
@@ -1935,6 +1999,7 @@ async function save(opts = {}) {
     dirty = false;
     const time = new Date().toLocaleTimeString();
     setStatus(tf("status.saved", { time }));
+    if (!isAutosave) toast(tf("toast.saved", { name: sel.replace(/^.*\//, "").replace(/\.md$/i, "") }));
     renderDetails();
   } catch (e) {
     if (isAutosave) {
@@ -2081,6 +2146,11 @@ async function uploadFiles(files) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || tf("upload.failed", { status: res.status }));
       if (data.markdown) markdownLines.push(data.markdown);
+      let upName = name;
+      try {
+        if (data.url) upName = decodeURIComponent(data.url.split("/").pop()); // the server may add a -1 suffix
+      } catch (e) {}
+      toast(tf("toast.uploaded", { name: upName }));
     } catch (err) {
       await uiAlert(err.message);
     }
@@ -2312,9 +2382,11 @@ document.addEventListener("click", () => {
 $("pin").onclick = async () => {
   const n = index.get(sel);
   if (!n) return;
-  const next = pins.includes(n.path) ? pins.filter((p) => p !== n.path) : [...pins, n.path];
+  const wasPinned = pins.includes(n.path);
+  const next = wasPinned ? pins.filter((p) => p !== n.path) : [...pins, n.path];
   try {
     await savePins(next);
+    toast(tf(wasPinned ? "toast.unpinned" : "toast.pinned", { name: n.name }));
   } catch (e) {
     uiAlert(e.message);
   }

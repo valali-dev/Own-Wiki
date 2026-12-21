@@ -105,6 +105,13 @@
     "status.uploading": "Transmitting...",
     "status.useAltS": "Use Alt+S to confirm",
     "themes.title": "Imperial designs",
+    "toast.backup": "Archives secured",
+    "toast.deleted": "{path} eliminated",
+    "toast.moved": "Reassigned to {path}",
+    "toast.pageCreated": "Dossier “{name}” established",
+    "toast.pinned": "Target “{name}” marked",
+    "toast.saved": "Dossier “{name}” confirmed",
+    "toast.unpinned": "Target “{name}” cleared",
     "view.noPage": "No dossier open",
     "wikilink.missing": "Dossier not found"
   }

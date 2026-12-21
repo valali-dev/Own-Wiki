@@ -12,6 +12,8 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Page export (2026-12-16): ZIP with the page and its files, and PDF through the browser print dialog (see section 8).
 - Quick access (2026-12-20): pins (button next to the search bar), own "Last used" box below the shelves box on the home screen,
   quick search on **Alt+K**, back button in the empty area above the page box, far left next to the side panel (see section 14).
+- **Toasts** (2026-12-21): short confirmations at the bottom right for confirmed actions (saved, created, moved, deleted, pinned,
+  copied, uploaded, exported, theme changes), see section 17.
 - **Theme system** (2026-12-21): themes are JSON files with colours and texts only; upload, install, uninstall and delete them in
   the Themes view (account menu → "Manage themes…"); every visible text is in `DEFAULT_TEXT` and can be changed by a theme.
   The Empire is no longer an easter egg but a normal theme file (`mdwiki/themes/empire.json`), see section 16.
@@ -523,4 +525,21 @@ One JSON file, **only colours and texts** (no CSS, no JavaScript, no logo; wish 
   install/uninstall/delete, reserved folder, a deleted bundled theme is not re-added after a restart.
 - Browser test with Playwright (2026-12-21): theme menu, Empire colours/texts, reload without flash and with the page kept, Themes view,
   template download → edit → upload, bad file by drop (error dialog), install, use, uninstall active → dark, delete, switch while editing.
+
+## 17. Toasts (added 2026-12-21)
+
+- `toast(message)` in `app.js` adds a message to `#toasts` (in `index.html` right before the scripts): fixed at the bottom right,
+  about as wide as the right side panel (so it also shows when the side panel is hidden: narrow screens, Themes view), above the
+  page but below dialogs (`z-index` 90 vs. 100). Newest at the bottom, older ones move up, at most `TOAST_MAX` (5, the oldest is dropped).
+- Each toast closes after `TOAST_MS` (4 s) or with its × (`toast.close`); the mouse over a toast pauses its timer. The text is set with
+  `textContent` (never HTML). Colours: `--panel`, `--fg`, `--line`, a stripe in `--accent`, so every theme styles it. Hidden in print.
+- **Rules (decided with the user):** a toast only for a confirmed action. Not for navigation, search, opening the editor, quick search,
+  and **not for autosave** (only the status line "Saved ..."). **Errors stay dialogs** (`uiAlert`), they need attention.
+  The status line in the editor bar stays as it is.
+- Where: manual save (Save button and Alt+S, `toast.saved`), new page / new folder, rename/move, delete, pin/unpin, upload (editor and
+  Assets view, the name the server stored), asset deleted, Markdown link copied (`assets.copied`), page export ZIP, backup download,
+  theme saved/installed/uninstalled/deleted, theme picked (`applyTheme(id, { announce: true })`, not on start-up).
+- All texts are `toast.*` keys in `DEFAULT_TEXT`; the Empire theme has its own wording for some of them.
+- Tested with Playwright (2026-12-21): every toast above, × closes one, max 5, auto close, hover pauses, no toast for autosave,
+  Empire texts, visible on a narrow screen.
 

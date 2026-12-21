@@ -275,6 +275,15 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 .theme-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 760px) { .theme-card { grid-template-columns: 1fr; } .theme-btns { justify-content: flex-start; } }
 
+/* ===== Toasts: bottom right, about as wide as the right side panel; newest at the bottom ===== */
+#toasts { position: fixed; right: 12px; bottom: 12px; z-index: 90; width: 260px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; pointer-events: none; }
+.toast { pointer-events: auto; display: flex; align-items: flex-start; gap: 8px; padding: 10px 8px 10px 12px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-left: 4px solid var(--accent); box-shadow: 4px 4px 0 rgba(0,0,0,.35); font-size: 14px; animation: toast-in .18s ease-out; }
+.toast-text { flex: 1; overflow-wrap: anywhere; }
+.toast-x { flex: none; border: 0; background: transparent; padding: 0 4px; line-height: 1.2; font-size: 18px; color: var(--muted); }
+.toast-x:hover { color: var(--fg); background: var(--hover); }
+@keyframes toast-in { from { transform: translateX(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
 /* ===== Print / PDF export ===== */
 /* #printTitle is hidden on screen; shown as the printed document title. */
 #printTitle { display: none; }
@@ -286,7 +295,7 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
   #top, #crumbs, #navSide, #actSide, #editorWrap,
   .modal-back, .modal, .modal-msg, .modal-input, .modal-btns,
   #assetPreview,
-  #login, #loginForm, #viewBar, #recentBox, .qs-back, #loadBar { display: none !important; }
+  #login, #loginForm, #viewBar, #recentBox, .qs-back, #loadBar, #toasts { display: none !important; }
 
   /* ---- Let the document flow across printed pages ---- */
   html, body, #app, #layout, #content {
