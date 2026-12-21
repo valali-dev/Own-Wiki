@@ -78,6 +78,11 @@
     <aside id="navSide">
       <div class="side-title" data-t="side.nav">Navigation</div>
       <div id="tree"></div>
+      <!-- Table of contents of the open page, built from its headings by renderToc() -->
+      <div id="tocBox" hidden>
+        <div class="side-title" data-t="toc.title">Contents</div>
+        <nav id="toc"></nav>
+      </div>
     </aside>
 
     <main id="content">
@@ -120,11 +125,6 @@
         <button id="exportMd" disabled><svg><use href="#i-download"/></svg><span data-t="act.exportMd">Export Markdown (ZIP)</span></button>
         <button id="exportPdf" disabled><svg><use href="#i-print"/></svg><span data-t="act.exportPdf">Export PDF</span></button>
         <button id="delete" class="danger" disabled><svg><use href="#i-trash"/></svg><span data-t="act.delete">Delete</span></button>
-      </div>
-      <!-- Table of contents of the open page, built from its headings by renderToc() -->
-      <div id="tocBox" hidden>
-        <div class="side-title" data-t="toc.title">Contents</div>
-        <nav id="toc"></nav>
       </div>
     </aside>
   </div>

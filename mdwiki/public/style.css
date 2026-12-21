@@ -295,9 +295,9 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 .key-small { font-size: 13px; padding: 4px 8px; }
 
 /* ===== Table of contents (right side panel) ===== */
-/* The right panel is a column: details and actions keep their size, the contents take the rest and scroll on their own */
-#actSide { display: flex; flex-direction: column; }
-#actSide > * { flex: none; }
+/* The left panel is a column: the folder tree keeps its size, the contents below it take the rest and scroll on their own */
+#navSide { display: flex; flex-direction: column; }
+#navSide > * { flex: none; }
 #tocBox:not([hidden]) { margin-top: 18px; flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
 #toc { position: relative; display: flex; flex-direction: column; gap: 1px; overflow: auto; min-height: 0; flex: 1; }
 .toc-item { display: block; flex: none; padding: 3px 8px; color: var(--muted); text-decoration: none; border-left: 2px solid transparent; font-size: 13.5px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

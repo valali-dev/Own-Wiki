@@ -1327,7 +1327,7 @@ function renderPageView() {
   $("viewBar").hidden = false;
   renderToc();
 }
-// ---- Table of contents (right side panel) ----
+// ---- Table of contents (left side panel, below the folder tree) ----
 // Built from the headings of the rendered page (h1-h6 with data-hid): h1 = level 1, h2 = level 2 ... The indent is
 // relative to the highest level on the page. A click scrolls to that exact heading (also with duplicate titles);
 // while scrolling, the section at the top is marked (tocSpy). Hidden while editing and on pages without headings.
