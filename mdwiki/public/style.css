@@ -219,6 +219,10 @@ aside { overflow: auto; padding: 14px 12px; }
 .recent-path:empty { display: none; }
 /* Back button: in the empty area above the page box, top left */
 #viewBar { margin: 12px 0 0; padding: 0 14px; flex: none; } /* full width: the arrow sits at the far left, next to the side panel */
+/* Sticky: while scrolling down a long page the arrow stays at the top of the content area. The bar itself lets clicks
+   through (it lies over the page when scrolled), only the button catches them. */
+#viewBar { position: sticky; top: 10px; z-index: 5; pointer-events: none; }
+#viewBar .back-btn { pointer-events: auto; box-shadow: 3px 3px 0 rgba(0,0,0,.3); }
 #viewBar:not([hidden]) + #view { margin-top: 8px; }
 #content:has(#view[hidden]) #viewBar { display: none; }
 .back-btn { display: inline-flex; align-items: center; padding: 4px 10px; background: var(--panel); }
