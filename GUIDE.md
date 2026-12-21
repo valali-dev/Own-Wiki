@@ -12,6 +12,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Page export (2026-12-16): ZIP with the page and its files, and PDF through the browser print dialog (see section 8).
 - Quick access (2026-12-20): pins (button next to the search bar), own "Last used" box below the shelves box on the home screen,
   quick search on **Alt+K**, back button in the empty area above the page box, far left next to the side panel (see section 14).
+- **Table of contents** (2026-12-21): "Contents" in the right side panel, built from the page headings (h1 = level 1, h2 = level 2 ...), see section 19.
 - **Settings** (2026-12-21): account menu → "Settings…", stored per browser: visible spaces and tabs in the editor, scroll sync of editor and preview (section 18).
 - **Toasts** (2026-12-21): short confirmations at the bottom right for confirmed actions (saved, created, moved, deleted, pinned,
   copied, uploaded, exported, theme changes), see section 17.
@@ -574,4 +575,20 @@ One JSON file, **only colours and texts** (no CSS, no JavaScript, no logo; wish 
   scroll sync with tall images and long tables (editor → preview and preview → editor land on the same heading, mouse wheel, typing,
   no ping-pong, setting off stops it); shortcuts: rebind save to F13 (simulated key event), plain letter and duplicate refused, Esc cancels,
   F14 opens the editor, old Alt+S no longer saves, Alt+B still bold in CM6, Ctrl+S hint names F13, close shortcut, reset, kept after reload.
+
+## 19. Table of contents (added 2026-12-21)
+
+- `#tocBox` / `#toc` in the right side panel below the actions (`index.html`), filled by `renderToc()` at the end of `renderPageView()`.
+- Source: the rendered headings `h1`-`h6` with `data-hid` in `#view .md-body`. Level = heading level; the indent is relative to the highest
+  level on the page (`toc-l1` ... `toc-l6`), so a page that starts with `##` is not indented needlessly. Text = the heading text (plain text, escaped).
+- A click scrolls to the heading with exactly that `data-hid`, so duplicate titles (`notes`, `notes-1`) each jump to their own heading.
+  The heading stops below the sticky back arrow (`scroll-margin-top`).
+- `tocSpy()` (on `#content` scroll) marks the heading whose section is at the top; at the very end of the page the last heading counts.
+  The marked entry is kept visible inside the list.
+- Layout: `#actSide` is a flex column; details and actions keep their size, the contents take the remaining height and scroll on their own
+  (`#toc` with `overflow: auto`, every `.toc-item` `flex: none`). Text `toc.title` ("Contents").
+- Hidden while editing, on pages without headings, and on every non-page view (`setView()` hides it). Not shown on narrow screens
+  (the right panel is hidden below 1050 px) and not printed.
+- Tested with Playwright (2026-12-21): levels and indent, duplicate headings, marking while scrolling and at the end, long lists scroll on
+  their own without moving the panel, hidden while editing / without headings / on the home screen.
 

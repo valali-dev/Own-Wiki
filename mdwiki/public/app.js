@@ -97,6 +97,7 @@ const DEFAULT_TEXT = {
   "side.nav": "Shelves",
   "side.details": "Details",
   "side.actions": "Actions",
+  "toc.title": "Contents",
   "details.type": "Type",
   "details.name": "Name",
   "details.path": "Path",
@@ -1202,6 +1203,7 @@ const setView = (html) => {
   // The back button and the "Last used" box are only shown by the views that need them
   $("viewBar").hidden = true;
   $("recentBox").hidden = true;
+  $("tocBox").hidden = true; // only pages have a table of contents
   $("layout").classList.remove("wide"); // only the Themes view uses the full width
   $("content").scrollTop = 0;
 };
@@ -1323,7 +1325,66 @@ function renderPageView() {
   $("backBtn").title = backText;
   $("backBtn").setAttribute("aria-label", backText);
   $("viewBar").hidden = false;
+  renderToc();
 }
+// ---- Table of contents (right side panel) ----
+// Built from the headings of the rendered page (h1-h6 with data-hid): h1 = level 1, h2 = level 2 ... The indent is
+// relative to the highest level on the page. A click scrolls to that exact heading (also with duplicate titles);
+// while scrolling, the section at the top is marked (tocSpy). Hidden while editing and on pages without headings.
+function renderToc() {
+  const heads = [...$("view").querySelectorAll(".md-body [data-hid]")].filter((h) => /^H[1-6]$/.test(h.tagName));
+  if (!heads.length || editing) {
+    $("tocBox").hidden = true;
+    $("toc").innerHTML = "";
+    return;
+  }
+  const levels = heads.map((h) => Number(h.tagName[1]));
+  const min = Math.min(...levels);
+  $("toc").innerHTML = heads
+    .map(
+      (h, i) =>
+        `<a class="toc-item toc-l${levels[i] - min + 1}" href="#" data-toc="${esc(h.dataset.hid)}" title="${esc(h.textContent)}">${esc(h.textContent)}</a>`,
+    )
+    .join("");
+  $("tocBox").hidden = false;
+  tocSpy();
+}
+$("toc").addEventListener("click", (e) => {
+  const a = e.target.closest("[data-toc]");
+  if (!a) return;
+  e.preventDefault();
+  const target = [...$("view").querySelectorAll(".md-body [data-hid]")].find((h) => h.dataset.hid === a.dataset.toc);
+  if (target) target.scrollIntoView({ block: "start" });
+});
+// Mark the heading whose section is at the top of the content area
+function tocSpy() {
+  if ($("tocBox").hidden) return;
+  const top = $("content").getBoundingClientRect().top + 90; // below the sticky back arrow
+  let current = null;
+  for (const h of $("view").querySelectorAll(".md-body [data-hid]")) {
+    if (!/^H[1-6]$/.test(h.tagName)) continue;
+    if (h.getBoundingClientRect().top <= top) current = h.dataset.hid;
+    else break;
+  }
+  // Scrolled to the very end: the last heading counts as current, even if it cannot reach the top
+  const c = $("content");
+  if (c.scrollTop > 0 && c.scrollTop + c.clientHeight >= c.scrollHeight - 2) {
+    const all = $("toc").querySelectorAll("[data-toc]");
+    if (all.length) current = all[all.length - 1].dataset.toc;
+  }
+  let on = null;
+  for (const a of $("toc").querySelectorAll("[data-toc]")) {
+    a.classList.toggle("on", a.dataset.toc === current);
+    if (a.dataset.toc === current) on = a;
+  }
+  // Keep the marked entry visible inside the (own scrolling) contents list, without moving the page
+  const toc = $("toc");
+  if (on) {
+    if (on.offsetTop < toc.scrollTop) toc.scrollTop = on.offsetTop;
+    else if (on.offsetTop + on.offsetHeight > toc.scrollTop + toc.clientHeight) toc.scrollTop = on.offsetTop + on.offsetHeight - toc.clientHeight;
+  }
+}
+$("content").addEventListener("scroll", () => requestAnimationFrame(tocSpy), { passive: true });
 // Back button (top left of a page): go to the previous wiki location if there is one,
 // otherwise one level up (the chapter/book/shelf of the page, or home).
 function goBack() {
@@ -2191,6 +2252,7 @@ async function openEditor() {
   editing = true;
   dirty = false;
   $("view").hidden = true;
+  $("tocBox").hidden = true; // the table of contents belongs to the page view
   $("editorWrap").hidden = false;
   setEditorDisabled(false);
   setEditorValue(pageContent);

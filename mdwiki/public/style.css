@@ -294,6 +294,19 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 .key-btn.capturing { border-color: var(--accent); color: var(--accent); }
 .key-small { font-size: 13px; padding: 4px 8px; }
 
+/* ===== Table of contents (right side panel) ===== */
+/* The right panel is a column: details and actions keep their size, the contents take the rest and scroll on their own */
+#actSide { display: flex; flex-direction: column; }
+#actSide > * { flex: none; }
+#tocBox:not([hidden]) { margin-top: 18px; flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
+#toc { position: relative; display: flex; flex-direction: column; gap: 1px; overflow: auto; min-height: 0; flex: 1; }
+.toc-item { display: block; flex: none; padding: 3px 8px; color: var(--muted); text-decoration: none; border-left: 2px solid transparent; font-size: 13.5px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc-item:hover { color: var(--fg); background: var(--hover); }
+.toc-item.on { color: var(--fg); border-left-color: var(--accent); background: var(--hover); }
+.toc-l1 { font-weight: 600; color: var(--fg); }
+.toc-l2 { padding-left: 18px; } .toc-l3 { padding-left: 30px; } .toc-l4 { padding-left: 42px; }
+.toc-l5 { padding-left: 54px; } .toc-l6 { padding-left: 66px; }
+
 /* ===== Toasts: bottom right, about as wide as the right side panel; newest at the bottom ===== */
 #toasts { position: fixed; right: 12px; bottom: 12px; z-index: 90; width: 260px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; pointer-events: none; }
 .toast { pointer-events: auto; display: flex; align-items: flex-start; gap: 8px; padding: 10px 8px 10px 12px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-left: 4px solid var(--accent); box-shadow: 4px 4px 0 rgba(0,0,0,.35); font-size: 14px; animation: toast-in .18s ease-out; }
