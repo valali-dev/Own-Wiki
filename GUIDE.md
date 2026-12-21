@@ -13,6 +13,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Quick access (2026-12-20): pins (button next to the search bar), own "Last used" box below the shelves box on the home screen,
   quick search on **Alt+K**, back button in the empty area above the page box, far left next to the side panel (see section 14).
 - **Table of contents** (2026-12-21): "Contents" in the left side panel below the folder tree, built from the page headings (h1 = level 1, h2 = level 2 ...), see section 19.
+- **Copy button on code blocks** (2026-12-21), see section 7.
 - **Assets view rebuilt** (2026-12-21): new tiles and detail dialog, shows which pages use a file, filter for unused files, see section 12.
 - **Resizable side panels** (2026-12-21): drag the edges to change the width or close a panel, drag the line between folder tree and contents, see section 20.
 - **Settings** (2026-12-21): account menu → "Settings…", stored per browser: visible spaces and tabs in the editor, scroll sync of editor and preview (section 18).
@@ -274,6 +275,13 @@ code spans and code blocks are NOT processed for wiki links.
 - Output: `<img alt src width height style="width:Wpx;max-width:100%;height:auto[;aspect-ratio:W / H]">`, built only from the validated integers.
 - The Markdown stays valid in other viewers (the `|WxH` is part of the alt text), which is why this syntax was chosen over `=300x200`.
 - In GFM tables the author must write `\|`; this case is covered by a test.
+
+### Copy button on code blocks (added 2026-12-21)
+- `addCodeCopyButtons(root)` in `app.js` wraps every `<pre>` of the page view and the editor preview in `.code-wrap` and adds `.code-copy` at the top right.
+  It runs on the finished HTML, so `md()` and its tests are unchanged. The button is outside the `<pre>`, so it does not move when long lines are scrolled.
+- Copies the plain code without the last line break (a command pasted into a terminal does not start by itself). Toast `code.copied`; hidden in print.
+- `copyText(text, message)` is the one place that writes to the clipboard (also used by the Assets view), with the fallback for plain http.
+- Tested with Playwright (2026-12-21): clipboard content with the Clipboard API and with the plain http fallback, long lines, preview, print.
 
 ## 8. Page export (ZIP and PDF), added 2026-12-16
 

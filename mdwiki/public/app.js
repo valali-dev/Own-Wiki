@@ -178,6 +178,8 @@ const DEFAULT_TEXT = {
   "assets.delete": "Delete",
   "assets.confirmDelete": "Delete {name}? Pages that use it will show a broken image. This cannot be undone.",
   "assets.copied": "Markdown link copied",
+  "code.copy": "Copy code",
+  "code.copied": "Code copied",
   "assets.copyFailed": "Copying to clipboard failed",
   "assets.confirmDeleteUnused": "Delete {name}? No page uses it. This cannot be undone.",
   "assets.empty": "No assets yet. Drop images here.",
@@ -1342,8 +1344,27 @@ function renderPageView() {
   $("backBtn").title = backText;
   $("backBtn").setAttribute("aria-label", backText);
   $("viewBar").hidden = false;
+  addCodeCopyButtons($("view"));
   renderToc();
 }
+// ---- Copy button on code blocks (page view and editor preview) ----
+// The button sits in a wrapper around the <pre>, so it stays in place when long lines are scrolled sideways.
+function addCodeCopyButtons(root) {
+  for (const pre of root.querySelectorAll("pre")) {
+    const wrap = document.createElement("div");
+    wrap.className = "code-wrap";
+    pre.replaceWith(wrap);
+    const label = esc(t("code.copy"));
+    wrap.innerHTML = `<button type="button" class="code-copy" title="${label}" aria-label="${label}">${svgIcon("i-copy")}</button>`;
+    wrap.prepend(pre);
+  }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".code-copy");
+  if (!b) return;
+  // Without the last line break: pasted into a terminal, the command does not start by itself
+  copyText(b.closest(".code-wrap").querySelector("pre").textContent.replace(/\n$/, ""), t("code.copied"));
+});
 // ---- Table of contents (left side panel, below the folder tree) ----
 // Built from the headings of the rendered page (h1-h6 with data-hid): h1 = level 1, h2 = level 2 ... The indent is
 // relative to the highest level on the page. A click scrolls to that exact heading (also with duplicate titles);
@@ -1613,16 +1634,18 @@ async function uploadAssets(list) {
     await uiAlert(err.message);
   }
 }
-async function copyAssetLink(f) {
+const copyAssetLink = (f) => copyText(f.markdown, t("assets.copied"));
+// Copy to the clipboard, then show the toast; a failure shows a dialog
+async function copyText(text, message) {
   try {
     if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(f.markdown);
+      await navigator.clipboard.writeText(text);
     } else {
       // Plain http (e.g. http://<LAN-IP>:3100): the Clipboard API is blocked,
       // so fall back to a hidden textarea + document.execCommand("copy").
       const focused = document.activeElement;
       const ta = document.createElement("textarea");
-      ta.value = f.markdown;
+      ta.value = text;
       ta.style.cssText = "position:fixed;opacity:0;left:0;top:0";
       document.body.appendChild(ta);
       ta.select();
@@ -1631,7 +1654,7 @@ async function copyAssetLink(f) {
       if (focused && focused.focus) focused.focus();
       if (!done) throw new Error("Copy failed");
     }
-    toast(t("assets.copied"));
+    toast(message);
   } catch (err) {
     await uiAlert(t("assets.copyFailed"));
   }
@@ -1812,6 +1835,7 @@ let syncIgnoreEditorUntil = 0,
 const syncActive = () => settings.syncScroll && editing && !$("preview").hidden;
 function renderPreview(text) {
   $("preview").innerHTML = mdWithLines(text === undefined ? editorValue() : text);
+  addCodeCopyButtons($("preview"));
   if (syncActive()) syncFromEditor(); // while typing, the preview stays where you write
 }
 // Anchors in the preview: [{ line, y }] sorted, plus the end of the document

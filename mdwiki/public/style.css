@@ -240,6 +240,12 @@ body:has(.asset-back) #toasts { z-index: 110; } /* "link copied" must be visible
 .md-body code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 13px ui-monospace, Menlo, Consolas, monospace; }
 .md-body pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow: auto; box-shadow: inset 3px 0 0 var(--pre-line); }
 .md-body pre code { padding: 0; background: none; }
+/* Copy button at the top right of a code block; the extra padding keeps the end of a long line clear of it */
+.code-wrap { position: relative; }
+.md-body .code-wrap pre { padding-right: 48px; }
+.code-copy { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-color: transparent; background: var(--code); color: var(--muted); box-shadow: 7px 0 0 var(--code); } /* the shadow covers long lines right of the button */
+.code-copy:hover, .code-copy:focus-visible { color: var(--fg); border-color: var(--line); }
+.code-copy svg { width: 16px; height: 16px; }
 .md-body blockquote { margin: 1em 0; padding: 2px 14px; border-left: 4px solid var(--accent); color: var(--muted); }
 .md-body img { max-width: 100%; }
 .md-body table { border-collapse: collapse; } .md-body th, .md-body td { border: 1px solid var(--line); padding: 5px 10px; }
@@ -412,7 +418,7 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; }
   /* ---- Hide all application chrome, dialogs, overlays and fixed elements ---- */
   #top, #crumbs, #navSide, #actSide, #editorWrap,
   .modal-back, .modal, .modal-msg, .modal-input, .modal-btns,
-  #login, #loginForm, #viewBar, #recentBox, .qs-back, #loadBar, #toasts, .grip { display: none !important; }
+  #login, #loginForm, #viewBar, #recentBox, .qs-back, #loadBar, #toasts, .grip, .code-copy { display: none !important; }
 
   /* ---- Let the document flow across printed pages ---- */
   html, body, #app, #layout, #content {
