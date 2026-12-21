@@ -379,6 +379,7 @@ The Assets view (`showAssets()` / `renderAssets()` in `app.js`, reached through 
 - The wiki is called **Grimoire** (text `logo.title`: browser tab, top bar, login, home heading; a theme could change it). The repo and the folder `mdwiki/` keep their names.
 - `img/grimoire-logo.svg`: white open book on transparent; the fangs ("Pretty fangs" by Lorc, game-icons.net, CC BY 3.0, credit in README.md) and the text lines are cut out with an SVG mask.
   It is NOT used as `<img>`: `.logo-mark` in `style.css` uses it as a CSS `mask`, so the logo takes the text colour (`currentColor`): white in the top bar, `--accent` on the login (`.logo-mark.logo-big`).
+  Size in the top bar: 48px box, because the SVG has empty space above and below; the book itself is then 33px high, the same as the wordmark. On mobile (below 760 px) it stays at 32px.
 - **Wordmark** (2026-12-21): `img/grimoire-wordmark.svg` is the word "Grimoire" in the font "FairydustB" (Marcel de Jong, "100% Free" on dafont,
   embedding flag unrestricted), converted to outlines with fontTools; the font file is NOT in the repo and must not be added
   (the same goes for other font zips the user tries out). Used as a CSS mask (`.logo-word`, ratio 3.85 : 1) in the top bar and, larger, on the login.

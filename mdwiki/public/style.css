@@ -54,8 +54,9 @@ body.busy, body.busy button { cursor: progress; }
 #top button { background: transparent; border: 0; color: #fff; }
 #top button:hover { background: rgba(255,255,255,.14) !important; }
 #logo { display: flex; align-items: center; gap: 8px; color: #fff; text-decoration: none; font-weight: 700; font-size: 17px; }
-/* Grimoire logo: the SVG is used as a mask, so it takes the text colour (white in the top bar, accent on the login) */
-.logo-mark { display: inline-block; width: 32px; height: 32px; flex: none; background: currentColor;
+/* Grimoire logo: the SVG is used as a mask, so it takes the text colour (white in the top bar, accent on the login).
+   The SVG has empty space above and below the book: at 48px the book itself is 33px high, the same as the wordmark next to it. */
+.logo-mark { display: inline-block; width: 48px; height: 48px; flex: none; background: currentColor;
   -webkit-mask: url(img/grimoire-logo.svg) center / contain no-repeat; mask: url(img/grimoire-logo.svg) center / contain no-repeat; }
 #searchWrap { position: relative; flex: 1; max-width: 420px; margin: 0 0 0 12px; }
 /* Pins: button right next to the search bar, the auto margin pushes the top nav to the right */
@@ -213,7 +214,7 @@ aside { overflow: auto; padding: 14px 12px; }
 @media (max-width: 1050px) { #layout { grid-template-columns: 240px minmax(0,1fr); } #actSide { display: none; } }
 @media (max-width: 760px) {
   #layout { grid-template-columns: 1fr; } #navSide { display: none; }
-  #topnav span, #logo .logo-title, html.has-wordmark #logo .logo-word { display: none; } #view { margin: 0; border-radius: 0; padding: 18px; }
+  #topnav span, #logo .logo-title, html.has-wordmark #logo .logo-word { display: none; } #logo .logo-mark { width: 32px; height: 32px; } #view { margin: 0; border-radius: 0; padding: 18px; }
   #viewBar { margin: 8px 0 0; padding: 0 8px; } #recentBox { margin: 12px 0 0; padding: 18px; }
 }
 
