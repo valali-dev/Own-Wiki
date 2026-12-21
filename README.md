@@ -88,6 +88,9 @@ Sessions are stored (as hashes) in `data/.sessions.json`, so a container restart
 - Logo: the open book is an own drawing; the fangs on its left page are the "Pretty fangs" icon by
   [Lorc](https://lorcblog.blogspot.com/), from [game-icons.net](https://game-icons.net), licensed under
   [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Files: `public/img/grimoire-logo.svg`, `public/img/grimoire-favicon.svg`.
+- Wordmark "Grimoire" (`public/img/grimoire-wordmark.svg`): the word set in the font "FairydustB" by Marcel de Jong
+  ([marceldejong.com](http://www.marceldejong.com)), listed as "100% Free" on [dafont.com](https://www.dafont.com/fairydustb.font),
+  converted to outlines. The font file itself is not part of the repository.
 - Markdown renderer: marked (`public/vendor/marked.LICENSE`); editor: CodeMirror 6 (`public/vendor/cm6/LICENSES/`).
 
 Continue with **GUIDE.md**.

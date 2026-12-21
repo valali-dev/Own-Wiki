@@ -91,6 +91,8 @@ function startServer() {
     ok(Buffer.isBuffer(r.data) && r.data.toString('utf8').includes('<rect'), 'favicon.svg contains a <rect background');
     r = await api('GET', '/img/grimoire-logo.svg');
     ok(r.status === 200 && r.data.toString('utf8').includes('mask'), 'grimoire-logo.svg answers 200');
+    r = await api('GET', '/img/grimoire-wordmark.svg');
+    ok(r.status === 200 && r.data.toString('utf8').includes('FairydustB'), 'grimoire-wordmark.svg answers 200 and names its font');
     r = await api('GET', '/img/grimoire-favicon.svg');
     ok(r.status === 200 && r.data.toString('utf8').includes('fill="#000000"'), 'grimoire-favicon.svg has a black background');
 

@@ -31,6 +31,15 @@ a { color: var(--link); }
 #loginForm { display: grid; gap: 10px; width: 280px; justify-items: stretch; background: var(--panel); padding: 28px; border-radius: 10px; border: 1px solid var(--line); }
 #loginForm h1 { margin: 0; text-align: center; font-size: 22px; }
 .logo-mark.logo-big { width: 64px; height: 64px; margin: 0 auto; color: var(--accent); }
+/* Drawn "Grimoire" wordmark (img/grimoire-wordmark.svg, the font FairydustB converted to outlines), used as a mask so it
+   takes the text colour. Shown instead of the text title while the title is "Grimoire" (html.has-wordmark, set in app.js);
+   the text stays in the page for screen readers and the browser tab. Aspect ratio of the SVG: 3.85 : 1. */
+.logo-word { display: none; flex: none; height: 34px; width: calc(34px * 3.85); background: currentColor;
+  -webkit-mask: url(img/grimoire-wordmark.svg) center / contain no-repeat; mask: url(img/grimoire-wordmark.svg) center / contain no-repeat; }
+html.has-wordmark .logo-word { display: inline-block; }
+html.has-wordmark #logo .logo-title { display: none; }
+.logo-word.logo-word-big { height: 60px; width: calc(60px * 3.85); max-width: 100%; margin: 4px auto 0; color: var(--fg); }
+html.has-wordmark #loginForm h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #loginErr { color: var(--danger); min-height: 1.2em; margin: 0; }
 
 /* app shell */
@@ -204,7 +213,7 @@ aside { overflow: auto; padding: 14px 12px; }
 @media (max-width: 1050px) { #layout { grid-template-columns: 240px minmax(0,1fr); } #actSide { display: none; } }
 @media (max-width: 760px) {
   #layout { grid-template-columns: 1fr; } #navSide { display: none; }
-  #topnav span, #logo .logo-title { display: none; } #view { margin: 0; border-radius: 0; padding: 18px; }
+  #topnav span, #logo .logo-title, html.has-wordmark #logo .logo-word { display: none; } #view { margin: 0; border-radius: 0; padding: 18px; }
   #viewBar { margin: 8px 0 0; padding: 0 8px; } #recentBox { margin: 12px 0 0; padding: 18px; }
 }
 

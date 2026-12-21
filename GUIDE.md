@@ -40,7 +40,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 | Test | Result |
 |---|---|
 | `node test/render.js` (renderer, XSS, wiki links, anchors, image sizes, mdWithLines) | all passed |
-| `node test/assets.js` (assets API, logo and favicon files) | 30 passed, 0 failed |
+| `node test/assets.js` (assets API, logo, wordmark and favicon files) | 31 passed, 0 failed |
 | `node test/zip.js` (ZIP writer) | 9 passed, 0 failed |
 | `node test/cm6-vendor.js` | not run this time (vendor files unchanged) |
 | `node test/app-lint.js` | OK |
@@ -379,6 +379,11 @@ The Assets view (`showAssets()` / `renderAssets()` in `app.js`, reached through 
 - The wiki is called **Grimoire** (text `logo.title`: browser tab, top bar, login, home heading; a theme could change it). The repo and the folder `mdwiki/` keep their names.
 - `img/grimoire-logo.svg`: white open book on transparent; the fangs ("Pretty fangs" by Lorc, game-icons.net, CC BY 3.0, credit in README.md) and the text lines are cut out with an SVG mask.
   It is NOT used as `<img>`: `.logo-mark` in `style.css` uses it as a CSS `mask`, so the logo takes the text colour (`currentColor`): white in the top bar, `--accent` on the login (`.logo-mark.logo-big`).
+- **Wordmark** (2026-12-21): `img/grimoire-wordmark.svg` is the word "Grimoire" in the font "FairydustB" (Marcel de Jong, "100% Free" on dafont,
+  embedding flag unrestricted), converted to outlines with fontTools; the font file is NOT in the repo and must not be added
+  (the same goes for other font zips the user tries out). Used as a CSS mask (`.logo-word`, ratio 3.85 : 1) in the top bar and, larger, on the login.
+  It is shown only while the title is "Grimoire" (`html.has-wordmark`, set in `applyStaticTexts()`); a theme with another `logo.title`
+  gets the plain text. The text title stays in the page (hidden) for screen readers and the browser tab. On mobile only the book logo is shown.
 - `img/grimoire-favicon.svg`: the same logo on a black square (visible on light and dark tab bars). `index.html` has `<link rel="icon" id="favicon">`.
 - `img/empire-logo.svg` and `img/favicon.svg` (the Imperial emblem) are no longer used since the theme system (2026-12-21); the user wants to keep the files for now.
 - On mobile only the logo is shown, not the title (`#logo .logo-title` is hidden below 760 px).

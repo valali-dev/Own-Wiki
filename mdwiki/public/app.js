@@ -1038,6 +1038,8 @@ function applyStaticTexts() {
   }
   for (const el of document.querySelectorAll("[data-t-ph]")) el.placeholder = t(el.dataset.tPh);
   document.title = t("logo.title");
+  // The drawn wordmark only spells "Grimoire"; a theme with another title gets the plain text instead
+  document.documentElement.classList.toggle("has-wordmark", t("logo.title") === "Grimoire");
   try {
     updateKeyTexts(); // not yet possible during the very first call at load time (settings not defined yet)
   } catch (e) {}
