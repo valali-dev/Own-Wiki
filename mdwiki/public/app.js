@@ -97,6 +97,7 @@ const DEFAULT_TEXT = {
   "side.nav": "Shelves",
   "side.details": "Details",
   "side.actions": "Actions",
+  "side.resize": "Drag to resize, double-click to reset",
   "toc.title": "Contents",
   "details.type": "Type",
   "details.name": "Name",
@@ -1351,6 +1352,121 @@ function renderToc() {
   $("tocBox").hidden = false;
   tocSpy();
 }
+// ---- Resizable side panels ----
+// Stored per browser ("panels"): nav / act = panel widths, tree = height of the folder tree above the contents,
+// navClosed / actClosed. A missing value means the default size from style.css.
+const PANEL_MIN = 180;
+const PANEL_MAX = 600;
+const PANEL_CLOSE = 110; // dragged narrower than this: the panel closes
+const PANEL_STRIP = 12; // width of a closed panel (style.css)
+let panels = store.getJson("panels", null);
+if (!panels || typeof panels !== "object") panels = {};
+
+function applyPanels() {
+  const lay = $("layout");
+  const setVar = (el, name, v) => (v > 0 ? el.style.setProperty(name, v + "px") : el.style.removeProperty(name));
+  for (const side of ["nav", "act"]) {
+    setVar(lay, `--${side}-w`, panels[side]);
+    lay.classList.toggle(side + "-closed", !!panels[side + "Closed"]);
+  }
+  setVar($("navSide"), "--tree-h", panels.tree);
+  $("navSide").classList.toggle("split", panels.tree > 0);
+}
+
+function setPanelWidth(side, w) {
+  panels[side + "Closed"] = w < PANEL_CLOSE; // closed: the last width is kept for reopening
+  if (w >= PANEL_CLOSE) panels[side] = Math.round(Math.max(PANEL_MIN, Math.min(w, PANEL_MAX, window.innerWidth * 0.35)));
+  applyPanels();
+}
+
+function setTreeHeight(h) {
+  const nav = $("navSide");
+  const top = $("tree").getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
+  panels.tree = Math.round(Math.max(60, Math.min(h, nav.clientHeight - top - 104))); // 104 = smallest contents box + padding
+  applyPanels();
+}
+
+// size(): current size, resize(px): set it, dir: which mouse direction makes it bigger, reset(): double-click
+function initGrip(grip, vertical, dir, size, resize, reset, stepBy = (d) => resize(size() + d)) {
+  const pos = (e) => (vertical ? e.clientX : e.clientY);
+  const axis = vertical ? "resizing-v" : "resizing-h";
+  let drag = null;
+  grip.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    grip.setPointerCapture(e.pointerId);
+    drag = { from: pos(e), size: size(), moved: false, before: { ...panels } };
+  });
+  // Without this the browser starts to drag a link (tree, contents) that moves under the mouse, and cancels the resize
+  grip.addEventListener("mousedown", (e) => e.preventDefault());
+  grip.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const d = pos(e) - drag.from;
+    if (!drag.moved && Math.abs(d) < 3) return; // a plain click changes nothing
+    if (!drag.moved) {
+      drag.moved = true;
+      grip.classList.add("drag");
+      document.body.classList.add("resizing", axis);
+    }
+    resize(drag.size + d * dir);
+  });
+  const end = () => {
+    if (!drag) return;
+    if (drag.moved) {
+      // Dragged closed: reopen later with the width from before this drag, not with the last one on the way
+      for (const side of ["nav", "act"]) {
+        if (!panels[side + "Closed"]) continue;
+        if (drag.before[side]) panels[side] = drag.before[side];
+        else delete panels[side];
+      }
+      applyPanels();
+      store.setJson("panels", panels);
+    }
+    drag = null;
+    grip.classList.remove("drag");
+    document.body.classList.remove("resizing", axis);
+  };
+  grip.addEventListener("lostpointercapture", end); // also fires after pointerup and pointercancel
+  const resetNow = () => {
+    reset();
+    applyPanels();
+    store.setJson("panels", panels);
+  };
+  grip.addEventListener("dblclick", resetNow);
+  grip.addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const step = { [vertical ? "ArrowRight" : "ArrowDown"]: 20, [vertical ? "ArrowLeft" : "ArrowUp"]: -20 }[e.key];
+    if (e.key === "Enter") resetNow();
+    else if (step) {
+      stepBy(step * dir);
+      store.setJson("panels", panels);
+    } else return;
+    e.preventDefault();
+  });
+}
+
+for (const [side, dir] of [["nav", 1], ["act", -1]]) {
+  const closed = () => panels[side + "Closed"];
+  initGrip(
+    $(side + "Grip"),
+    true,
+    dir,
+    () => (closed() ? PANEL_STRIP : $(side + "Side").getBoundingClientRect().width),
+    (w) => setPanelWidth(side, w),
+    () => {
+      if (closed()) panels[side + "Closed"] = false; // open again with the last width
+      else delete panels[side];
+    },
+    (d) => {
+      // Arrow keys: opening starts at the smallest width, one step below the smallest width closes
+      const w = $(side + "Side").getBoundingClientRect().width;
+      if (closed()) setPanelWidth(side, d > 0 ? PANEL_MIN : 0);
+      else setPanelWidth(side, d < 0 && w <= PANEL_MIN ? 0 : w + d);
+    },
+  );
+}
+initGrip($("tocGrip"), false, 1, () => $("tree").getBoundingClientRect().height, setTreeHeight, () => delete panels.tree);
+applyPanels();
+
 $("toc").addEventListener("click", (e) => {
   const a = e.target.closest("[data-toc]");
   if (!a) return;

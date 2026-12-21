@@ -88,7 +88,10 @@ body.busy, body.busy button { cursor: progress; }
 #crumbs a.t-shelf svg { color: var(--c-shelf); } #crumbs a.t-book svg { color: var(--c-book); }
 #crumbs a.t-chapter svg { color: var(--c-chapter); } #crumbs a.t-page svg { color: var(--c-page); }
 
-#layout { flex: 1; display: grid; grid-template-columns: 280px minmax(0,1fr) 240px; min-height: 0; }
+/* --nav-w / --act-w are only set once the user has dragged a panel (app.js); 35vw keeps room for the page in small windows */
+#layout { --nav: min(var(--nav-w, 280px), 35vw); --act: min(var(--act-w, 240px), 35vw);
+  flex: 1; display: grid; grid-template-columns: var(--nav) minmax(0,1fr) var(--act); min-height: 0; }
+#navSide, #navGrip { grid-area: 1 / 1; } #content { grid-area: 1 / 2; } #actSide, #actGrip { grid-area: 1 / 3; }
 aside { overflow: auto; padding: 14px 12px; }
 #navSide { border-right: 1px solid var(--line); }
 #actSide { border-left: 1px solid var(--line); }
@@ -211,9 +214,9 @@ aside { overflow: auto; padding: 14px 12px; }
   pointer-events: none;
 }
 
-@media (max-width: 1050px) { #layout { grid-template-columns: 240px minmax(0,1fr); } #actSide { display: none; } }
+@media (max-width: 1050px) { #layout { --nav: min(var(--nav-w, 240px), 35vw); grid-template-columns: var(--nav) minmax(0,1fr); } #actSide, #actGrip { display: none; } }
 @media (max-width: 760px) {
-  #layout { grid-template-columns: 1fr; } #navSide { display: none; }
+  #layout { grid-template-columns: 1fr; } #navSide, #navGrip { display: none; } #content { grid-area: 1 / 1; }
   #topnav span, #logo .logo-title, html.has-wordmark #logo .logo-word { display: none; } #logo .logo-mark { width: 32px; height: 32px; } #view { margin: 0; border-radius: 0; padding: 18px; }
   #viewBar { margin: 8px 0 0; padding: 0 8px; } #recentBox { margin: 12px 0 0; padding: 18px; }
 }
@@ -273,7 +276,8 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 
 /* ===== Themes view (full width, no side panels) ===== */
 #layout.wide { grid-template-columns: minmax(0, 1fr); }
-#layout.wide #navSide, #layout.wide #actSide { display: none; }
+#layout.wide > aside, #layout.wide > .grip { display: none; }
+#layout.wide #content { grid-area: 1 / 1; }
 #layout.wide #view { max-width: 1100px; }
 .theme-tools { display: flex; gap: 8px; margin: 14px 0; }
 .themes-drop { min-height: 40vh; border: 2px dashed transparent; padding: 4px; }
@@ -304,11 +308,13 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 .key-btn.capturing { border-color: var(--accent); color: var(--accent); }
 .key-small { font-size: 13px; padding: 4px 8px; }
 
-/* ===== Table of contents (right side panel) ===== */
-/* The left panel is a column: the folder tree keeps its size, the contents below it take the rest and scroll on their own */
+/* ===== Table of contents (left side panel) ===== */
+/* The left panel is a column: the folder tree takes what it needs, the contents below it the rest (at least 140px).
+   Both scroll on their own, so the contents stay in view next to a long tree. Without contents the whole panel scrolls. */
 #navSide { display: flex; flex-direction: column; }
 #navSide > * { flex: none; }
-#tocBox:not([hidden]) { margin-top: 18px; flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
+#navSide:has(#tocBox:not([hidden])) #tree { flex: 0 1 auto; min-height: 60px; overflow: auto; }
+#tocBox:not([hidden]) { flex: 1 1 0; min-height: 140px; display: flex; flex-direction: column; }
 #toc { position: relative; display: flex; flex-direction: column; gap: 1px; overflow: auto; min-height: 0; flex: 1; }
 .toc-item { display: block; flex: none; padding: 3px 8px; color: var(--muted); text-decoration: none; border-left: 2px solid transparent; font-size: 13.5px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toc-item:hover { color: var(--fg); background: var(--hover); }
@@ -316,6 +322,33 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 .toc-l1 { font-weight: 600; color: var(--fg); }
 .toc-l2 { padding-left: 18px; } .toc-l3 { padding-left: 30px; } .toc-l4 { padding-left: 42px; }
 .toc-l5 { padding-left: 54px; } .toc-l6 { padding-left: 66px; }
+
+/* ===== Resizable side panels (drag handles, logic in app.js) ===== */
+.grip { position: relative; z-index: 6; touch-action: none; user-select: none; }
+.grip::before { content: ""; position: absolute; background: transparent; }
+.grip:hover::before, .grip:focus-visible::before, .grip.drag::before { background: var(--accent); }
+.grip:focus { outline: none; }
+/* Both vertical handles lie beside the scrollbar of the panel or page next to them, never on top of it */
+.grip-v { width: 9px; cursor: col-resize; }
+.grip-v::before { top: 0; bottom: 0; width: 3px; }
+#navGrip { justify-self: end; margin-right: -9px; } #navGrip::before { left: -1px; }
+#actGrip { justify-self: start; } #actGrip::before { left: 0; }
+/* Handle between the folder tree and the contents; it is also the gap between the two */
+.grip-h { flex: none; height: 18px; cursor: row-resize; }
+.grip-h::before { left: 0; right: 0; top: 8px; height: 1px; background: var(--line); }
+.grip-h:hover::before, .grip-h:focus-visible::before, .grip-h.drag::before { top: 7px; height: 3px; }
+#navSide.split:has(#tocBox:not([hidden])) #tree { flex-basis: var(--tree-h); }
+#navSide.split #tocBox:not([hidden]) { min-height: 90px; }
+/* Closed panel: a narrow strip stays, so the panel can be pulled out again */
+#layout.nav-closed { --nav: 12px; } #layout.act-closed { --act: 12px; }
+#layout.nav-closed #navSide, #layout.act-closed #actSide { display: none; }
+#layout.nav-closed #navGrip, #layout.act-closed #actGrip { justify-self: stretch; width: auto; margin: 0; background: var(--panel); border: 0 solid var(--line); }
+#layout.nav-closed #navGrip { border-right-width: 1px; } #layout.act-closed #actGrip { border-left-width: 1px; }
+#layout.nav-closed #navGrip::before, #layout.act-closed #actGrip::before { left: 4px; top: 50%; bottom: auto; height: 44px; margin-top: -22px; background: var(--muted); }
+#layout.nav-closed #navGrip:is(:hover, :focus-visible, .drag)::before, #layout.act-closed #actGrip:is(:hover, :focus-visible, .drag)::before { background: var(--accent); }
+body.resizing, body.resizing * { user-select: none !important; }
+body.resizing-v, body.resizing-v * { cursor: col-resize !important; }
+body.resizing-h, body.resizing-h * { cursor: row-resize !important; }
 
 /* ===== Toasts: bottom right, about as wide as the right side panel; newest at the bottom ===== */
 #toasts { position: fixed; right: 12px; bottom: 12px; z-index: 90; width: 260px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; pointer-events: none; }
@@ -337,7 +370,7 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
   #top, #crumbs, #navSide, #actSide, #editorWrap,
   .modal-back, .modal, .modal-msg, .modal-input, .modal-btns,
   #assetPreview,
-  #login, #loginForm, #viewBar, #recentBox, .qs-back, #loadBar, #toasts { display: none !important; }
+  #login, #loginForm, #viewBar, #recentBox, .qs-back, #loadBar, #toasts, .grip { display: none !important; }
 
   /* ---- Let the document flow across printed pages ---- */
   html, body, #app, #layout, #content {

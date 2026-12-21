@@ -81,10 +81,13 @@
       <div id="tree"></div>
       <!-- Table of contents of the open page, built from its headings by renderToc() -->
       <div id="tocBox" hidden>
+        <div id="tocGrip" class="grip grip-h" role="separator" aria-orientation="horizontal" aria-label="Resize" tabindex="0" title="Drag to resize, double-click to reset" data-t-title="side.resize"></div>
         <div class="side-title" data-t="toc.title">Contents</div>
         <nav id="toc"></nav>
       </div>
     </aside>
+    <!-- Drag handles of the side panels, see "Resizable side panels" in app.js -->
+    <div id="navGrip" class="grip grip-v" role="separator" aria-orientation="vertical" aria-label="Resize" tabindex="0" title="Drag to resize, double-click to reset" data-t-title="side.resize"></div>
 
     <main id="content">
       <div id="printTitle"></div>
@@ -113,6 +116,7 @@
       </div>
     </main>
 
+    <div id="actGrip" class="grip grip-v" role="separator" aria-orientation="vertical" aria-label="Resize" tabindex="0" title="Drag to resize, double-click to reset" data-t-title="side.resize"></div>
     <aside id="actSide">
       <div class="side-title" data-t="side.details">Details</div>
       <div id="details" class="muted">–</div>

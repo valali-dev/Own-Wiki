@@ -13,6 +13,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Quick access (2026-12-20): pins (button next to the search bar), own "Last used" box below the shelves box on the home screen,
   quick search on **Alt+K**, back button in the empty area above the page box, far left next to the side panel (see section 14).
 - **Table of contents** (2026-12-21): "Contents" in the left side panel below the folder tree, built from the page headings (h1 = level 1, h2 = level 2 ...), see section 19.
+- **Resizable side panels** (2026-12-21): drag the edges to change the width or close a panel, drag the line between folder tree and contents, see section 20.
 - **Settings** (2026-12-21): account menu → "Settings…", stored per browser: visible spaces and tabs in the editor, scroll sync of editor and preview (section 18).
 - **Toasts** (2026-12-21): short confirmations at the bottom right for confirmed actions (saved, created, moved, deleted, pinned,
   copied, uploaded, exported, theme changes), see section 17.
@@ -591,10 +592,24 @@ One JSON file, **only colours and texts** (no CSS, no JavaScript, no logo; wish 
   The heading stops below the sticky back arrow (`scroll-margin-top`).
 - `tocSpy()` (on `#content` scroll) marks the heading whose section is at the top; at the very end of the page the last heading counts.
   The marked entry is kept visible inside the list.
-- Layout: `#navSide` is a flex column; the folder tree keeps its size, the contents take the remaining height and scroll on their own
-  (`#toc` with `overflow: auto`, every `.toc-item` `flex: none`). Text `toc.title` ("Contents").
+- Layout: `#navSide` is a flex column; the folder tree takes the height it needs, the contents the rest (at least 140 px), and both scroll on
+  their own (`#toc` with `overflow: auto`, every `.toc-item` `flex: none`), so the contents stay in view next to a long tree. The user can drag the border (section 20). Text `toc.title` ("Contents").
 - Hidden while editing, on pages without headings, and on every non-page view (`setView()` hides it). Not shown on narrow screens
   (the left panel is hidden below 760 px) and not printed.
 - Tested with Playwright (2026-12-21): levels and indent, duplicate headings, marking while scrolling and at the end, long lists scroll on
   their own without moving the panel, hidden while editing / without headings / on the home screen.
 
+## 20. Resizable side panels (added 2026-12-21)
+
+- Handles: `#navGrip` and `#actGrip` (width of the left / right panel, own grid items next to the panels in `#layout`) and `#tocGrip`
+  (height between folder tree and contents, first element of `#tocBox`, so it is hidden together with the contents).
+- Width 180 to 600 px, at most 35 % of the window (also in CSS, so a wide panel shrinks in a small window). Dragged below 110 px the panel
+  **closes**; a 12 px strip stays to pull it out again (wish of the user: closing only by dragging, no button and no shortcut action).
+- Double-click (or Enter on a focused handle): back to the default size; on a closed panel: open with the width from before. Arrow keys: 20 px steps.
+- Stored per browser in `localStorage` (`panels`: `nav`, `act`, `tree`, `navClosed`, `actClosed`). Only changed values are stored and set as
+  `--nav-w`, `--act-w`, `--tree-h`; without them the defaults in `style.css` apply (280 / 240 px, left 240 px below 1050 px window width).
+- The page box stays at most 920 px wide (user's decision). Handles are hidden with their panel: Themes / Settings view (`.wide`), right one
+  below 1050 px, both below 760 px, and in print. They lie beside the scrollbars, not on top. Text: `side.resize` (tooltip).
+- `#content` and the panels have fixed grid places (`grid-area`); a new full-width layout must set `#content` to `1 / 1` like `.wide` does.
+- Tested with Playwright (2026-12-21): dragging, limits, closing and opening, reload, double-click, keys, tree height, small window, editor,
+  widths 1000 / 700 / 390 px, Settings view, print. NOT yet tested by hand on the server.
