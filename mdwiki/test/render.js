@@ -41,6 +41,20 @@ t('bold/italic/strike','**b** *i* ~~s~~ _u_',['<strong>b','<em>i','<del>s','<em>
 t('inline code','use `a<b`',['<code>a&lt;b</code>']);
 t('code lang','```js\nlet a=1\n```',['language-js']);
 t('task list','- [x] done\n- [ ] todo',['type="checkbox"','checked']);
+// Ticking a checkbox outside the editor: findTask() must hit exactly the right [ ] in the Markdown
+const findTask=new Function('marked','esc',block+';return findTask;')(marked,esc);
+const tick=(src,nr)=>{ const h=findTask(src,nr); return h?src.slice(0,h.at)+h.mark+src.slice(h.at+1):null; };
+const same=(a,b)=>{ if(a!==b) throw new Error('got '+JSON.stringify(a)+', expected '+JSON.stringify(b)); };
+ts('task tick and untick',()=>{ same(tick('- [ ] a\n- [x] b',0),'- [x] a\n- [x] b'); same(tick('- [ ] a\n- [X] b',1),'- [ ] a\n- [ ] b'); });
+ts('task same text in a code block',()=>same(tick('```\n- [ ] a\n```\n\n- [ ] a\n\n    - [ ] a',0),'```\n- [ ] a\n```\n\n- [x] a\n\n    - [ ] a'));
+ts('task nested, numbered, quoted, loose',()=>{
+  const src='1. [ ] a\n   - [ ] b\n\n     more\n   - [x] c\n\n> - [ ] d\n> * [ ] e\n\n+ [ ] f\n\n+ [ ] f\n';
+  const at=[...src.matchAll(/\[[ x]\]/g)].map(m=>m.index+1);
+  at.forEach((p,i)=>same(tick(src,i),src.slice(0,p)+(src[p]==='x'?' ':'x')+src.slice(p+1)));
+});
+ts('task Windows line ends stay',()=>same(tick('- [ ] a\r\n- [ ] b\r\n',1),'- [ ] a\r\n- [x] b\r\n'));
+ts('task no such checkbox',()=>{ same(tick('- [ ] a',1),null); same(tick('text [ ] and `- [ ] x`',0),null); });
+ts('task inline code and links in the text',()=>same(tick('- [ ] `[ ]` see [x](y)\n- [ ] z',0),'- [x] `[ ]` see [x](y)\n- [ ] z'));
 t('nested list','- a\n  - b\n    - c',['<ul>']);
 t('ordered','1. a\n2. b',['<ol>']);
 t('table align','| a | b |\n|:--|--:|\n| 1 | 2 |',['<table>','align="left"','align="right"']);

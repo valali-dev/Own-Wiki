@@ -240,6 +240,11 @@ body:has(.asset-back) #toasts { z-index: 110; } /* "link copied" must be visible
 .md-body code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 13px ui-monospace, Menlo, Consolas, monospace; }
 .md-body pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow: auto; box-shadow: inset 3px 0 0 var(--pre-line); }
 .md-body pre code { padding: 0; background: none; }
+/* Task lists: the checkbox takes the place of the bullet; numbered lists keep their numbers */
+.md-body ul > li:has(> input[type="checkbox"], > p > input[type="checkbox"]) { list-style: none; }
+.md-body li input[type="checkbox"] { width: 16px; height: 16px; margin: 0 .35em 0 0; padding: 0; vertical-align: -2.5px; accent-color: var(--accent); cursor: pointer; }
+.md-body ul > li > input[type="checkbox"], .md-body ul > li > p > input[type="checkbox"] { margin-left: -1.4em; }
+.md-body li input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Copy button at the top right of a code block; the extra padding keeps the end of a long line clear of it */
 .code-wrap { position: relative; }
 .md-body .code-wrap pre { padding-right: 48px; }

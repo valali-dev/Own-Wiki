@@ -13,6 +13,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Quick access (2026-12-20): pins (button next to the search bar), own "Last used" box below the shelves box on the home screen,
   quick search on **Alt+K**, back button in the empty area above the page box, far left next to the side panel (see section 14).
 - **Table of contents** (2026-12-21): "Contents" in the left side panel below the folder tree, built from the page headings (h1 = level 1, h2 = level 2 ...), see section 19.
+- **Checkboxes** in task lists can be ticked in the page view and the editor preview (2026-12-21), see section 7.
 - **Copy button on code blocks** (2026-12-21), see section 7.
 - **Assets view rebuilt** (2026-12-21): new tiles and detail dialog, shows which pages use a file, filter for unused files, see section 12.
 - **Resizable side panels** (2026-12-21): drag the edges to change the width or close a panel, drag the line between folder tree and contents, see section 20.
@@ -282,6 +283,16 @@ code spans and code blocks are NOT processed for wiki links.
 - Copies the plain code without the last line break (a command pasted into a terminal does not start by itself). Toast `code.copied`; hidden in print.
 - `copyText(text, message)` is the one place that writes to the clipboard (also used by the Assets view), with the fallback for plain http.
 - Tested with Playwright (2026-12-21): clipboard content with the Clipboard API and with the plain http fallback, long lines, preview, print.
+
+### Checkboxes that can be ticked (added 2026-12-21)
+- Task lists (`- [ ] text`) can be ticked in the page view and in the editor preview. This is the **only** edit possible outside the editor (user's decision).
+- `findTask(src, nr)` (Markdown block of `app.js`, tested in `test/render.js`) finds the one character to change. A `[ ]` in a code block looks the
+  same in the text, so a candidate only counts if changing it changes exactly checkbox `nr` in the rendered output. If nothing fits, nothing is changed.
+- **Page view** (`tickInPage()`): saved at once, without a toast (like autosave). Ticks are saved one after the other (`taskQueue`). Before each save the page is
+  read again: if it was changed on another device, nothing is written, the page is reloaded and a dialog says so (`task.changed`). `openEditor()` waits for the queue.
+- **Preview** (`tickInEditor()`): a normal change in the editor, so undo works, and it is saved with Save or autosave. The preview keeps its scroll position.
+- Works on the phone too, although the mobile layout is otherwise for reading only.
+- Tested with Playwright (2026-12-21): both views, quick clicks, reload, code block with the same text, change on another device, no connection, undo, textarea fallback.
 
 ## 8. Page export (ZIP and PDF), added 2026-12-16
 

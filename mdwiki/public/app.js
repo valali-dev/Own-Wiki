@@ -178,6 +178,7 @@ const DEFAULT_TEXT = {
   "assets.delete": "Delete",
   "assets.confirmDelete": "Delete {name}? Pages that use it will show a broken image. This cannot be undone.",
   "assets.copied": "Markdown link copied",
+  "task.changed": "This page was changed somewhere else in the meantime. It has been reloaded, please tick the box again.",
   "code.copy": "Copy code",
   "code.copied": "Code copied",
   "assets.copyFailed": "Copying to clipboard failed",
@@ -903,6 +904,31 @@ function mdWithLines(src) {
   }
   return out;
 }
+// Checkboxes of task lists ("- [ ] text"), in the order they are rendered: [true, false, ...]
+// (raw HTML is escaped by the renderer, so every <input> in the output is a task)
+function taskStates(src) {
+  return [...md(src).matchAll(/<input [^>]*>/g)].map((m) => /\schecked\b/.test(m[0]));
+}
+// Where is checkbox number "nr" in the Markdown? Returns { at, mark }: the position of the one character between
+// [ and ] and its new value, or null. A "[ ]" in a code block looks the same in the text, so a candidate only
+// counts if changing it changes exactly this one checkbox in the rendered page.
+function findTask(src, nr) {
+  src = String(src);
+  const before = taskStates(src);
+  if (!(nr >= 0 && nr < before.length)) return null;
+  const mark = before[nr] ? " " : "x";
+  const rx = /^(?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*\[([ xX])\](?=\s)/gm;
+  const spots = [...src.matchAll(rx)]
+    .filter((m) => (m[1] !== " ") === before[nr])
+    .map((m) => m.index + m[0].length - 2);
+  // Without code blocks the right candidate is number k; extra ones can only push it further back
+  const k = before.slice(0, nr).filter((v) => v === before[nr]).length;
+  for (const at of spots.slice(k)) {
+    const after = taskStates(src.slice(0, at) + mark + src.slice(at + 1));
+    if (after.length === before.length && after.every((v, i) => (v !== before[i]) === (i === nr))) return { at, mark };
+  }
+  return null;
+}
 // ---- end Markdown ----
 
 // ---- Login / account ----
@@ -1345,6 +1371,7 @@ function renderPageView() {
   $("backBtn").setAttribute("aria-label", backText);
   $("viewBar").hidden = false;
   addCodeCopyButtons($("view"));
+  enableTasks($("view"));
   renderToc();
 }
 // ---- Copy button on code blocks (page view and editor preview) ----
@@ -1365,6 +1392,88 @@ document.addEventListener("click", (e) => {
   // Without the last line break: pasted into a terminal, the command does not start by itself
   copyText(b.closest(".code-wrap").querySelector("pre").textContent.replace(/\n$/, ""), t("code.copied"));
 });
+// ---- Checkboxes that can be ticked (page view and editor preview) ----
+// The only thing that can be changed outside the editor. A click changes exactly one character in the Markdown.
+// Page view: saved at once. Preview: a normal change in the editor (undo works, saved with the page).
+let taskInPreview = false; // the preview is redrawn because of a tick: do not scroll it
+let taskQueue = Promise.resolve(); // ticks are saved one after the other
+let taskRun = 0; // goes up when saving failed: ticks still waiting in the queue are dropped
+function enableTasks(root) {
+  root.querySelectorAll('.md-body input[type="checkbox"], #preview input[type="checkbox"]').forEach((box, i) => {
+    box.disabled = false;
+    box.dataset.task = i;
+    box.setAttribute("aria-label", box.parentElement.textContent.trim().split("\n")[0]);
+  });
+}
+document.addEventListener("change", (e) => {
+  const box = e.target.closest("input[data-task]");
+  if (!box) return;
+  const nr = Number(box.dataset.task);
+  if (editing) tickInEditor(nr);
+  else tickInPage(nr, box);
+});
+function tickInEditor(nr) {
+  const pv = $("preview");
+  const top = pv.scrollTop;
+  const text = editorValue();
+  const hit = findTask(text, nr);
+  taskInPreview = true;
+  try {
+    if (hit && cmEditor) {
+      cmEditor.view.dispatch({ changes: { from: hit.at, to: hit.at + 1, insert: hit.mark }, userEvent: "input" });
+    } else if (hit) {
+      const ta = $("editor");
+      ta.setRangeText(hit.mark, hit.at, hit.at + 1, "preserve");
+      ta.dispatchEvent(new Event("input"));
+    }
+    renderPreview();
+    syncIgnorePreviewUntil = Date.now() + 150;
+    pv.scrollTop = top;
+    const again = pv.querySelector(`input[data-task="${nr}"]`);
+    if (again) again.focus({ preventScroll: true });
+  } finally {
+    taskInPreview = false;
+  }
+}
+function tickInPage(nr, box) {
+  const path = sel;
+  const before = pageContent;
+  const hit = findTask(before, nr);
+  if (!hit) {
+    box.checked = !box.checked;
+    return;
+  }
+  const after = before.slice(0, hit.at) + hit.mark + before.slice(hit.at + 1);
+  pageContent = after;
+  const run = taskRun;
+  taskQueue = taskQueue.then(async () => {
+    if (run !== taskRun) return;
+    let message = "";
+    try {
+      // Changed on another device since this page was opened? Then never write over it.
+      const now = await api("GET", "/api/page?path=" + encodeURIComponent(path));
+      if (now.content === before) await api("PUT", "/api/page", { path, content: after });
+      else message = t("task.changed");
+    } catch (err) {
+      message = err.message;
+    }
+    if (!message) return;
+    taskRun++;
+    if (sel === path && !editing) {
+      // Show what is really stored; without a connection at least undo the ticks that were not saved
+      pageContent = before;
+      try {
+        pageContent = (await api("GET", "/api/page?path=" + encodeURIComponent(path))).content;
+      } catch (err) {}
+      if (sel === path && !editing) {
+        const top = $("content").scrollTop;
+        renderPageView();
+        $("content").scrollTop = top;
+      }
+    }
+    uiAlert(message);
+  });
+}
 // ---- Table of contents (left side panel, below the folder tree) ----
 // Built from the headings of the rendered page (h1-h6 with data-hid): h1 = level 1, h2 = level 2 ... The indent is
 // relative to the highest level on the page. A click scrolls to that exact heading (also with duplicate titles);
@@ -1836,7 +1945,8 @@ const syncActive = () => settings.syncScroll && editing && !$("preview").hidden;
 function renderPreview(text) {
   $("preview").innerHTML = mdWithLines(text === undefined ? editorValue() : text);
   addCodeCopyButtons($("preview"));
-  if (syncActive()) syncFromEditor(); // while typing, the preview stays where you write
+  enableTasks($("preview"));
+  if (syncActive() && !taskInPreview) syncFromEditor(); // while typing, the preview stays where you write
 }
 // Anchors in the preview: [{ line, y }] sorted, plus the end of the document
 function previewAnchors() {
@@ -2471,6 +2581,8 @@ for (const b of document.querySelectorAll("#modeSwitch button"))
 async function openEditor() {
   const n = index.get(sel);
   if (!n || n.type !== "page") return;
+  await taskQueue; // ticked checkboxes must be saved first, the editor starts with that text
+  if (editing || sel !== n.path) return;
   editing = true;
   dirty = false;
   $("view").hidden = true;
