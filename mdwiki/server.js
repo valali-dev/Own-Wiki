@@ -205,9 +205,10 @@ async function deletePins(rel) {
 }
 
 // ---------- Themes ----------
-// A theme is one JSON file: { name, version, base: "dark"|"light", colors: {...}, texts: {...} }.
-// Only colours and texts, no CSS or JavaScript. Stored in DATA_DIR/themes/<id>.json (backed up with data/),
+// A theme is one JSON file: { name, version, base: "dark"|"light", colors: {...}, texts: {...}, style: {...} }.
+// Colours, texts and (advanced themes) the settings of public/theme-style.js, no CSS or JavaScript. Stored in DATA_DIR/themes/<id>.json (backed up with data/),
 // the list of installed themes in DATA_DIR/themes-installed.json. "light" and "dark" are built into the app.
+const ThemeStyle = require('./public/theme-style.js'); // rules for the "style" block, shared with the browser
 const THEMES_DIR = path.join(DATA_DIR, 'themes');
 const THEMES_STATE = path.join(DATA_DIR, 'themes-installed.json');
 const BUNDLED_THEMES = path.join(__dirname, 'themes'); // themes shipped with the app (copied once on first start)
@@ -250,8 +251,9 @@ function validateTheme(t) {
       }
     }
   }
+  const style = t.style === undefined ? {} : ThemeStyle.validate(t.style, errors);
   if (errors.length) return { errors: errors.slice(0, 20) };
-  return { theme: { id, name, version: t.version || '', base: t.base || 'dark', colors, texts } };
+  return { theme: { id, name, version: t.version || '', base: t.base || 'dark', colors, texts, ...(Object.keys(style).length ? { style } : {}) } };
 }
 async function readThemeState() {
   try { const v = JSON.parse(await fsp.readFile(THEMES_STATE, 'utf8')); return Array.isArray(v.installed) ? v.installed.filter(x => typeof x === 'string') : []; }
@@ -325,7 +327,7 @@ function send(res, status, body, headers = {}) {
   res.writeHead(status, { 'X-Content-Type-Options': 'nosniff', ...(isObj ? { 'Content-Type': 'application/json; charset=utf-8' } : {}), ...headers });
   res.end(isObj ? JSON.stringify(body) : body);
 }
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.pdf': 'application/pdf' };
 
 async function serveFile(res, abs) {

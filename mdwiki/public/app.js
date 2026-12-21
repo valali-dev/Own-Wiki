@@ -206,9 +206,12 @@ const DEFAULT_TEXT = {
   "export.failedStatus": "Export failed (status {status})",
   // Themes
   "themes.title": "Themes",
-  "themes.intro": "A theme changes the colours and the texts of the wiki. Drop a theme file (.json) here or choose one, then install it to pick it in the account menu.",
+  "themes.intro": "A theme changes the colours and the texts of the wiki, an advanced theme also its look (background, borders, fonts, icons, effects). Drop a theme file (.json) here or choose one, then install it to pick it in the account menu.",
   "themes.choose": "Choose file",
   "themes.template": "Download template",
+  "themes.templateAdvanced": "Download advanced template",
+  "themes.advanced": "Advanced",
+  "themes.advancedHint": "This theme also changes the look: background, borders, fonts, icons or effects.",
   "themes.drop": "Drop a theme file (.json) here.",
   "themes.builtin": "Built-in",
   "themes.installed": "Installed",
@@ -232,6 +235,9 @@ const DEFAULT_TEXT = {
   "toast.settingSaved": "Setting saved",
   "toast.keySaved": "{action}: {key}",
   // Keyboard shortcuts (Settings)
+  "settings.look": "Appearance",
+  "settings.effects": "Show theme effects",
+  "settings.effectsHint": "Moving backgrounds of advanced themes, like embers, snow or fog. Always off when your system asks for less motion.",
   "settings.keys": "Keyboard shortcuts",
   "settings.keysIntro": "Click a shortcut and press the new keys (Esc cancels). Use Alt, Ctrl or a free key like F13, so normal typing keeps working. Saved in this browser only, so every device can have its own.",
   "settings.keyPress": "Press keys…",
@@ -1074,14 +1080,22 @@ document.addEventListener("click", () => {
 let serverThemes = []; // all uploaded themes, with .installed
 const BUILTIN_THEMES = ["dark", "light"];
 const builtinName = (id) => t(id === "light" ? "themes.light" : "themes.dark");
-// CSS for a custom theme: only screen (print keeps its light look) and only the colours the theme sets.
+// CSS for a custom theme: only screen (print keeps its light look), the colours the theme sets and, for an advanced
+// theme, the rules theme-style.js builds from its "style" block.
 function themeCss(theme) {
   const lines = [];
   for (const [k, cssVar] of Object.entries(THEME_COLORS)) {
     const v = theme.colors && theme.colors[k];
     if (typeof v === "string" && v) lines.push(`${cssVar}:${v}`);
   }
-  return `@media screen{html.custom-theme{${lines.join(";")}}}`;
+  const look = theme.style ? ThemeStyle.css(theme.style, { ...BUILTIN_COLORS[theme.base === "light" ? "light" : "dark"], ...theme.colors }) : "";
+  return `@media screen{html.custom-theme{${lines.join(";")}}${look}}`;
+}
+// The parts of an advanced theme that are not CSS: icons and the moving effect (setting "effects", per browser)
+function applyThemeExtras() {
+  const style = activeTheme && activeTheme.style;
+  ThemeStyle.setIcons(style ? style.icons : "default");
+  ThemeStyle.runEffect(style && settings.effects ? ThemeStyle.effectOf(style) : null, activeTheme && activeTheme.colors.accent);
 }
 // Put every static text of index.html in place: data-t (text), data-t-title (tooltip), data-t-ph (placeholder).
 function applyStaticTexts() {
@@ -1122,6 +1136,7 @@ function applyTheme(id, opts = {}) {
     root.dataset.theme = id;
   }
   store.set("theme", id);
+  applyThemeExtras();
   applyStaticTexts();
   if (opts.announce) toast(tf("toast.themeActive", { name: custom ? custom.name : builtinName(id) }));
   updateAutosaveButton();
@@ -2118,13 +2133,14 @@ function registerEditorScrollSync() {
 }
 
 // ---- Settings (account menu → "Settings…"), stored per browser ----
-const SETTINGS_DEFAULT = { showSpaces: false, syncScroll: true };
+const SETTINGS_DEFAULT = { showSpaces: false, syncScroll: true, effects: true };
 let settings = { ...SETTINGS_DEFAULT, ...(store.getJson("settings", {}) || {}) };
 function setSetting(key, value, opts = {}) {
   settings = { ...settings, [key]: value };
   store.setJson("settings", settings);
   if (key === "showSpaces" && cmEditor && cmEditor.setShowSpaces) cmEditor.setShowSpaces(value); // open editor follows at once
   if (key === "syncScroll" && value) syncFromEditor();
+  if (key === "effects") applyThemeExtras();
   if (!opts.silent) toast(t("toast.settingSaved"));
 }
 // Full width like the Themes view. One setting for now; new ones go into SETTINGS_DEFAULT and get a row here.
@@ -2140,6 +2156,8 @@ function showSettings() {
       `<h2 class="settings-group">${esc(t("settings.editor"))}</h2>` +
       row("showSpaces", t("settings.showSpaces"), t("settings.showSpacesHint")) +
       row("syncScroll", t("settings.syncScroll"), t("settings.syncScrollHint")) +
+      `<h2 class="settings-group">${esc(t("settings.look"))}</h2>` +
+      row("effects", t("settings.effects"), t("settings.effectsHint")) +
       `<h2 class="settings-group">${esc(t("settings.keys"))}</h2>` +
       `<p class="muted setting-hint">${esc(t("settings.keysIntro"))}</p>` +
       `<div class="key-list">` +
@@ -2251,7 +2269,7 @@ async function showThemes() {
     return (
       `<div class="theme-card${active ? " active" : ""}">` +
       swatches(colors) +
-      `<div class="theme-info"><div class="theme-name">${esc(x.name)}${active ? ` <span class="theme-badge">${esc(t("themes.active"))}</span>` : ""}</div>` +
+      `<div class="theme-info"><div class="theme-name">${esc(x.name)}${x.style ? ` <span class="theme-badge adv" title="${esc(t("themes.advancedHint"))}">${esc(t("themes.advanced"))}</span>` : ""}${active ? ` <span class="theme-badge">${esc(t("themes.active"))}</span>` : ""}</div>` +
       `<div class="muted">${esc(status)}${x.version ? " · " + esc(tf("themes.version", { version: x.version })) : ""}</div></div>` +
       `<div class="theme-btns">${btns.join("")}</div></div>`
     );
@@ -2261,6 +2279,7 @@ async function showThemes() {
       `<p class="muted">${esc(t("themes.intro"))}</p>` +
       `<div class="theme-tools"><button id="themeChoose" class="primary">${esc(t("themes.choose"))}</button>` +
       `<button id="themeTemplate">${esc(t("themes.template"))}</button>` +
+      `<button id="themeTemplateAdv">${esc(t("themes.templateAdvanced"))}</button>` +
       `<input type="file" id="themeFile" accept=".json,application/json" multiple hidden></div>` +
       `<div class="themes-drop" id="themesDrop"><div class="theme-list">` +
       BUILTIN_THEMES.map((id) => card({ id, name: builtinName(id) }, true)).join("") +
@@ -2294,19 +2313,21 @@ async function uploadThemes(files) {
   }
   showThemes();
 }
-function downloadThemeTemplate() {
+// advanced: the same file with a "style" block that uses every setting once
+function downloadThemeTemplate(advanced) {
   const tpl = {
-    name: "My theme",
+    name: advanced ? "My advanced theme" : "My theme",
     version: "1.0",
     base: "dark",
     colors: { ...BUILTIN_COLORS.dark },
+    ...(advanced ? { style: ThemeStyle.EXAMPLE } : {}),
     texts: Object.fromEntries(Object.keys(DEFAULT_TEXT).sort().map((k) => [k, DEFAULT_TEXT[k]])),
   };
   const blob = new Blob([JSON.stringify(tpl, null, 2) + "\n"], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "grimoire-theme-template.json";
+  a.download = advanced ? "grimoire-advanced-theme-template.json" : "grimoire-theme-template.json";
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -2317,7 +2338,8 @@ const themeDragHasFiles = (e) => e.dataTransfer && e.dataTransfer.types && e.dat
 $("view").addEventListener("click", async (e) => {
   if (currentRender !== showThemes) return;
   if (e.target.closest("#themeChoose")) return $("themeFile").click();
-  if (e.target.closest("#themeTemplate")) return downloadThemeTemplate();
+  if (e.target.closest("#themeTemplate")) return downloadThemeTemplate(false);
+  if (e.target.closest("#themeTemplateAdv")) return downloadThemeTemplate(true);
   const use = e.target.closest("[data-theme-use]");
   if (use) return applyTheme(use.dataset.themeUse, { announce: true });
   const inst = e.target.closest("[data-theme-install]");

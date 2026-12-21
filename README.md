@@ -55,7 +55,7 @@ data/assets/         uploaded images
 
 ## Themes
 
-Account menu → "Manage themes…": drop a theme file (`.json`, colours and texts only) into the Themes view, click "Install",
+Account menu → "Manage themes…": drop a theme file (`.json`: colours and texts, advanced themes also background patterns, borders, fonts, icons and effects) into the Themes view, click "Install",
 then pick it in the account menu. "Download template" gives a file with every colour and text to start from.
 Light and Dark are built in; the Empire theme is bundled (`themes/empire.json`) and installed on the first start.
 

@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Grimoire</title>
-<!-- Apply the stored theme before the page is drawn. A custom theme comes from "themeCache" (written by applyTheme() in app.js). -->
-<script>try{var d=document.documentElement,id=localStorage.getItem('theme')||'dark',c=JSON.parse(localStorage.getItem('themeCache')||'null');if(id==='light'||id==='dark'){d.dataset.theme=id}else if(c&&c.id===id&&typeof c.css==='string'){d.dataset.theme=c.base==='light'?'light':'dark';d.classList.add('custom-theme');var s=document.createElement('style');s.id='themeStyle';s.textContent=c.css;document.head.appendChild(s)}else{d.dataset.theme='dark'}}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<!-- Apply the stored theme before the page is drawn. A custom theme comes from "themeCache" (written by applyTheme() in app.js).
+     Way out of a theme that hides something: /?theme=dark (or light) switches to the built-in theme. -->
+<script>try{var q=/[?&]theme=(dark|light)\b/.exec(location.search);if(q){localStorage.setItem('theme',q[1]);history.replaceState(null,'',location.pathname+location.hash)}}catch(e){}
+try{var d=document.documentElement,id=localStorage.getItem('theme')||'dark',c=JSON.parse(localStorage.getItem('themeCache')||'null');if(id==='light'||id==='dark'){d.dataset.theme=id}else if(c&&c.id===id&&typeof c.css==='string'){d.dataset.theme=c.base==='light'?'light':'dark';d.classList.add('custom-theme');var s=document.createElement('style');s.id='themeStyle';s.textContent=c.css;document.head.appendChild(s)}else{d.dataset.theme='dark'}}catch(e){document.documentElement.dataset.theme='dark'}</script>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" type="image/svg+xml" href="img/grimoire-favicon.svg" id="favicon">
 </head>
@@ -141,6 +143,7 @@
 <!-- Toasts (short confirmations at the bottom right), filled by toast() in app.js -->
 <div id="toasts" aria-live="polite"></div>
 <script src="vendor/marked.umd.js"></script>
+<script src="theme-style.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

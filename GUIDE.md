@@ -21,7 +21,8 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - **Settings** (2026-12-21): account menu → "Settings…", stored per browser: visible spaces and tabs in the editor, scroll sync of editor and preview (section 18).
 - **Toasts** (2026-12-21): short confirmations at the bottom right for confirmed actions (saved, created, moved, deleted, pinned,
   copied, uploaded, exported, theme changes), see section 17.
-- **Theme system** (2026-12-21): themes are JSON files with colours and texts only; upload, install, uninstall and delete them in
+- **Advanced themes** (2026-12-22): a theme file may have a `style` block (patterns, borders, ornaments, fonts, icons, effects), see section 16 "Advanced themes".
+- **Theme system** (2026-12-21): themes are JSON files, simple ones with colours and texts only; upload, install, uninstall and delete them in
   the Themes view (account menu → "Manage themes…"); every visible text is in `DEFAULT_TEXT` and can be changed by a theme.
   The Empire is no longer an easter egg but a normal theme file (`mdwiki/themes/empire.json`), see section 16.
 - New name **Grimoire** with its own logo (2026-12-21, see section 12 "Name, logo and favicon"); the logo is the same in every theme.
@@ -51,8 +52,8 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 | `node test/app-lint.js` | OK |
 | `node test/smoke.js` (server API, security, export, page export incl. names with spaces, sessions) | 72 passed, 0 failed |
 | `node test/pins.js` (pins API, validation, rename/delete keep pins in step) | 19 passed, 0 failed |
-| `node test/themes.js` (themes API, validation, bundled Empire, reserved folder) | 35 passed, 0 failed |
-| `node test/texts.js` (text keys, theme colours, bundled themes, Dockerfile) | 14 passed, 0 failed |
+| `node test/themes.js` (themes API, validation incl. advanced themes, bundled Empire, reserved folder) | 53 passed, 0 failed |
+| `node test/texts.js` (text keys, theme colours, bundled themes, advanced theme CSS and fonts, Dockerfile) | 19 passed, 0 failed |
 
 Browser test with Playwright/Chromium against a local server (2026-12-20): back button (with and without history), pin/unpin, pins menu
 and click, quick search (empty list = last used, typing, Enter, "No match", Esc), "Last used" box and click, rename keeps pin and last used,
@@ -100,7 +101,7 @@ Access only on the home network and via Tailscale, so no HTTPS of its own is nee
 GUIDE.md, README.md    only in the repo root, there is no copy in mdwiki/ (do not create one)
 mdwiki/server.js       backend (Node standard library only)
 mdwiki/lib/zip.js      ZIP writer used by GET /api/export-page
-mdwiki/public/         index.html, app.js, cm-editor.js, style.css, img/, vendor/ (marked, cm6)
+mdwiki/public/         index.html, app.js, theme-style.js, cm-editor.js, style.css, img/, fonts/, vendor/ (marked, cm6)
 mdwiki/test/           render.js, assets.js, zip.js, cm6-vendor.js, app-lint.js, smoke.js, pins.js, themes.js, texts.js
 mdwiki/themes/         themes bundled with the app (empire.json, elderwood.json), copied into data/themes/ on the first start
 mdwiki/tools/          fetch-cm6.mjs
@@ -179,6 +180,7 @@ Rounded corners are switched off by **one global rule** at the end of `style.css
 *, *::before, *::after { border-radius: 0 !important; }
 ```
 
+The only exception are advanced themes with `corners: rounded/round` (section 16).
 Do not add `border-radius` to new components, it would have no effect. Shadows are hard and offset (`4px 4px 0 ...`), not soft.
 To bring back round corners, remove that one rule.
 
@@ -524,7 +526,7 @@ The Save button (title "Save and close") saves and then closes the editor throug
 ## 16. Theme system (added 2026-12-21)
 
 ### Theme file
-One JSON file, **only colours and texts** (no CSS, no JavaScript, no logo; wish of the user):
+One JSON file. A **simple theme** has only colours and texts, an **advanced theme** also a `style` block (below). Never CSS, JavaScript or a logo:
 ```json
 { "name": "Blood Moon", "version": "1.0", "base": "dark",
   "colors": { "accent": "#c41e3a", "head": "#2a0008" },
@@ -560,6 +562,46 @@ One JSON file, **only colours and texts** (no CSS, no JavaScript, no logo; wish 
 - Themes view `showThemes()`: full width (`#layout.wide` hides both side panels), cards with colour swatches, status, Use / Install /
   Uninstall / Delete; upload by "Choose file" or drag and drop anywhere in the view (`uploadThemes()`). Uninstalling or deleting the
   active theme switches to dark.
+
+### Advanced themes (added 2026-12-22)
+- Same JSON file with an optional `style` object; every setting is optional. A theme only **chooses from lists**, the CSS is built by the app,
+  so an uploaded file can never contain CSS, addresses or JavaScript. Simple themes work exactly as before.
+- **`public/theme-style.js` is the only place** for all of it and is used by both sides: `server.js` calls `validate()` (via `require`), `app.js` calls
+  `css()` (inside `themeCss()`, so it is in `themeCache` and there is no flash), `setIcons()` and `runEffect()` (both in `applyThemeExtras()`).
+- Settings (`SCHEMA`):
+
+| Setting | Values |
+|---|---|
+| `background` | `pattern` (see below), `color`, `opacity` 0-0.5, `size` 8-600 (tile width in px), `gradient` (2-4 colours), `angle` 0-360, `vignette` 0-0.8 |
+| `header` | `pattern`, `color`, `opacity`, `size`: pattern in the top bar |
+| `panels` | `solid`, `veil` (default with a background), `clear`: how much of the background shows through the side panels |
+| `corners` | `sharp`, `rounded`, `round` |
+| `border` / `borderColor` | `thin`, `double`, `thick`, `dashed`, `none` / colour (default: `line`) |
+| `ornament` / `ornamentColor` | `none`, `bracket`, `diamond`, `flourish`, `thorn` in the box corners / colour (default: `accent`, also used by `divider`) |
+| `shadow` | `none`, `hard`, `soft`, `glow` |
+| `headingFont` | `sans`, `serif`, `book`, `mono`, `engraved`, `medieval`, `blackletter`, `tech` |
+| `textFont` | `sans`, `serif`, `book`, `mono` |
+| `dropCap` | `true`, `false`: large first letter of a page |
+| `divider` | `line`, `diamond`, `flourish`, `stars`, `swords` (the Markdown line `---`) |
+| `quote` | `line`, `framed`, `marks` |
+| `codeBlock` | `plain`, `framed`, `terminal` |
+| `icons` | `default`, `fantasy`, `gothic`, `tech` (shelf, book, chapter, page) |
+| `effect` | `none`, `embers`, `snow`, `fog`, `stars`, `fireflies`, or an object `{ "type", "color", "amount" }` (`amount` 0.2-3) |
+
+- Patterns: `none, dots, grid, diagonal, crosshatch, diamonds, hexagons, scales, waves, stars, runes, vines, thorns, circuit, parchment`.
+- The pattern lies only on the page background; page box, dialogs and menus keep the plain `panel` colour, so text stays readable.
+- Effects: one canvas `#themeEffect` behind the app (`z-index: -1`), about 30 pictures per second. Off with Settings → Appearance → "Show theme effects"
+  (`settings.effects`, per browser) and always off with the system setting "reduce motion".
+- **Way out:** `/?theme=dark` (or `light`) switches this browser to the built-in theme (inline script in `index.html`).
+- Print / PDF is not affected (all rules are `@media screen`). Ornaments are only drawn from 761 px width.
+- Themes view: badge "Advanced", button "Download advanced template" (`EXAMPLE` = every setting once).
+- Fonts in `public/fonts/`: Cinzel, EB Garamond, Pirata One, MedievalSharp, Orbitron (all SIL Open Font License, texts in `fonts/LICENSES/`), Latin characters
+  incl. umlauts, from the npm packages `@fontsource/*`. Icons, patterns and ornaments are drawn for this project.
+- New building block: add it to its list in `theme-style.js` (`PATTERNS`, `ORNAMENTS`, `DIVIDERS`, `ICONS`, `FONTS`), `SCHEMA` picks it up; update the table above.
+- Not built, idea for later ("level 3"): theme packages as ZIP with own images, fonts and CSS.
+- Tested with Playwright (2026-12-22): four themes (three dark, one light), page, home, editor, dialog, Themes view, phone width, switching, reload, setting,
+  reduced motion, `?theme=dark`, print, template upload. NOT yet tested on the home server and not in Firefox.
+- Fixed on the way: on phones the left side panel (contents) lay over the page, because a later `display: flex` overrode `display: none`.
 
 ### Empire
 - Since 2026-12-21 the Empire is a normal theme file (`mdwiki/themes/empire.json`) with its colours and texts. The boot sequence,

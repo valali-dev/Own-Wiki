@@ -68,6 +68,24 @@ function startServer() {
     ok((await upload({ name: 'X', texts: { '../x': 'a' } })).status === 400, 'bad text key gives 400');
     ok(!fs.existsSync(path.join(DATA, 'themes', 'x.json')), 'refused themes are not saved');
 
+    console.log('Advanced themes (style block)');
+    const style = { background: { pattern: 'runes', color: '#c41e3a', opacity: 0.06, size: 48 }, corners: 'sharp', border: 'double', headingFont: 'serif', effect: 'embers' };
+    r = await upload({ name: 'Adv', style });
+    ok(r.status === 200 && JSON.stringify(r.data.theme.style) === JSON.stringify(style), 'valid style block is saved');
+    ok((await api('GET', '/api/themes')).data.themes.find(x => x.id === 'adv').style.border === 'double', 'the list contains the style block');
+    r = await upload({ name: 'Adv', colors: { accent: '#ffffff' } });
+    ok(r.status === 200 && !('style' in r.data.theme), 'a simple theme has no style block');
+    for (const [bad, what] of [[{ nope: 1 }, 'unknown setting'], [{ background: { url: 'x' } }, 'unknown background setting'], [{ background: { pattern: 'nope' } }, 'unknown pattern'],
+      [{ background: { color: 'red;}body{display:none' } }, 'CSS in a colour'], [{ background: { opacity: 0.9 } }, 'pattern too strong'], [{ background: { size: '48px;x' } }, 'text as size'],
+      [{ background: { gradient: ['#fff'] } }, 'gradient with one colour'], [{ headingFont: 'Arial;}' }, 'free font name'], [{ dropCap: 'yes' }, 'text as true/false'],
+      [{ effect: 'explode' }, 'unknown effect'], [{ effect: { type: 'snow', amount: 99 } }, 'too many particles'], [[], 'list instead of object'], ['x', 'text instead of object']]) {
+      r = await upload({ name: 'Bad Style', style: bad });
+      ok(r.status === 400 && /style/i.test(r.data.error), 'refused: ' + what);
+    }
+    ok(!fs.existsSync(path.join(DATA, 'themes', 'bad-style.json')), 'refused advanced themes are not saved');
+    r = await fetch(BASE + '/fonts/cinzel-400.woff2');
+    ok(r.status === 200 && r.headers.get('content-type') === 'font/woff2', 'theme fonts are served');
+
     console.log('Install, uninstall, delete');
     ok((await api('PUT', '/api/themes/state', { id: 'blood-moon', installed: true })).status === 200, 'install');
     ok(state().includes('blood-moon'), 'installed list contains blood-moon');

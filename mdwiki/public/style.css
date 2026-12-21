@@ -11,6 +11,18 @@
   --link:#4c8dff; --head-line:#142a5c; --th-bg:transparent; --th-fg:#e5e7eb; --pre-line:transparent;
 }
 /* Custom themes (theme files) set these variables on html.custom-theme, see themeCss() in app.js. */
+/* Fonts for advanced themes (SIL Open Font License, see fonts/LICENSES/); a browser only loads the ones a theme uses */
+@font-face { font-family: "Grimoire Cinzel"; src: url(fonts/cinzel-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Grimoire Cinzel"; src: url(fonts/cinzel-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Grimoire Garamond"; src: url(fonts/eb-garamond-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Grimoire Garamond"; src: url(fonts/eb-garamond-400-italic.woff2) format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Grimoire Garamond"; src: url(fonts/eb-garamond-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Grimoire Blackletter"; src: url(fonts/pirata-one-400.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "Grimoire Medieval"; src: url(fonts/medievalsharp-400.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: "Grimoire Tech"; src: url(fonts/orbitron-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Grimoire Tech"; src: url(fonts/orbitron-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+/* Moving effect of an advanced theme (theme-style.js): behind the whole app, above the page background */
+#themeEffect { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -352,6 +364,7 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 .theme-swatches span { display: block; }
 .theme-name { font-weight: 600; }
 .theme-badge { font-size: 12px; font-weight: 400; padding: 1px 6px; margin-left: 6px; background: var(--accent); color: var(--accent-fg); }
+.theme-badge.adv { background: transparent; color: var(--fg); border: 1px solid var(--accent); }
 .theme-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 760px) { .theme-card { grid-template-columns: 1fr; } .theme-btns { justify-content: flex-start; } }
 
@@ -373,7 +386,8 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 /* ===== Table of contents (left side panel) ===== */
 /* The left panel is a column: the folder tree takes what it needs, the contents below it the rest (at least 140px).
    Both scroll on their own, so the contents stay in view next to a long tree. Without contents the whole panel scrolls. */
-#navSide { display: flex; flex-direction: column; }
+#navSide { flex-direction: column; }
+@media (min-width: 761px) { #navSide { display: flex; } } /* on phones the panel stays hidden */
 #navSide > * { flex: none; }
 #navSide:has(#tocBox:not([hidden])) #tree { flex: 0 1 auto; min-height: 60px; overflow: auto; }
 #tocBox:not([hidden]) { flex: 1 1 0; min-height: 140px; display: flex; flex-direction: column; }
@@ -431,7 +445,7 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; }
   /* ---- Hide all application chrome, dialogs, overlays and fixed elements ---- */
   #top, #crumbs, #navSide, #actSide, #editorWrap,
   .modal-back, .modal, .modal-msg, .modal-input, .modal-btns,
-  #login, #loginForm, #viewBar, #recentBox, .qs-back, #loadBar, #toasts, .grip, .code-copy, .fold-btn { display: none !important; }
+  #login, #loginForm, #viewBar, #recentBox, .qs-back, #loadBar, #toasts, .grip, .code-copy, .fold-btn, #themeEffect { display: none !important; }
 
   /* ---- Let the document flow across printed pages ---- */
   html, body, #app, #layout, #content {

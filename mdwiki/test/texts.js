@@ -54,6 +54,24 @@ for (const f of files) {
   const badT = Object.keys(t.texts || {}).filter(k => !(k in DEFAULT_TEXT));
   ok(badT.length === 0, f + ': only known text keys' + (badT.length ? ' (unknown: ' + badT.join(', ') + ')' : ''));
 }
+
+console.log('Advanced themes (public/theme-style.js)');
+const TS = require('../public/theme-style.js');
+const errs = [];
+TS.validate(TS.EXAMPLE, errs);
+ok(errs.length === 0, 'the example of the advanced template is valid' + (errs.length ? ': ' + errs.join(' ') : ''));
+ok(Object.keys(TS.SCHEMA).every(k => k in TS.EXAMPLE), 'the example uses every setting');
+// Every value of every list must give CSS without leftovers of missing values
+let badCss = [];
+const tryCss = (style, what) => { const out = TS.css(style, BUILTIN_COLORS.dark); if (/undefined|NaN|null/.test(out) || (out.match(/{/g) || []).length !== (out.match(/}/g) || []).length) badCss.push(what); };
+for (const [k, r] of Object.entries(TS.SCHEMA)) if (r.kind === 'list') for (const v of r.values) tryCss({ [k]: v }, k + ' ' + v);
+for (const v of TS.SCHEMA.background.keys.pattern.values) { tryCss({ background: { pattern: v } }, 'background ' + v); tryCss({ header: { pattern: v } }, 'header ' + v); }
+tryCss(TS.EXAMPLE, 'example'); tryCss({}, 'empty');
+ok(badCss.length === 0, 'every setting gives clean CSS' + (badCss.length ? ': ' + badCss.join(', ') : ''));
+const fonts = [...css.matchAll(/@font-face \{ font-family: "([^"]+)"; src: url\(([^)]+)\)/g)];
+ok(fonts.length > 0 && fonts.every(m => fs.existsSync(path.join(root, 'public', m[2]))), 'every font file in style.css exists');
+const named = Object.values(TS.FONTS).flatMap(f => [...f.matchAll(/"(Grimoire [^"]+)"/g)].map(m => m[1]));
+ok(named.every(n => fonts.some(m => m[1] === n)), 'every font of a theme has an @font-face');
 ok(/^COPY themes \.\/themes$/m.test(fs.readFileSync(path.join(root, 'Dockerfile'), 'utf8')), 'Dockerfile copies themes/ (bundled themes must be in the image)');
 
 console.log(`\n${passes} passed, ${fails} failed`);
