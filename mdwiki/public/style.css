@@ -240,6 +240,14 @@ body:has(.asset-back) #toasts { z-index: 110; } /* "link copied" must be visible
 .md-body code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 13px ui-monospace, Menlo, Consolas, monospace; }
 .md-body pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow: auto; box-shadow: inset 3px 0 0 var(--pre-line); }
 .md-body pre code { padding: 0; background: none; }
+/* Foldable headings: arrow right of the text; closed sections are only hidden on the screen, never in print */
+.fold-btn { display: inline-grid; place-items: center; width: 28px; height: 28px; margin: -4px 0 -4px 6px; padding: 0; border: 0; background: transparent; color: var(--muted); vertical-align: middle; }
+.fold-btn:hover { color: var(--fg); }
+.fold-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fold-btn svg { width: 20px; height: 20px; transform: rotate(90deg); transition: transform .12s; }
+[data-fold="closed"] > .fold-btn svg { transform: none; }
+@media (prefers-reduced-motion: reduce) { .fold-btn svg { transition: none; } }
+@media screen { .md-body .folded { display: none !important; } }
 /* Task lists: the checkbox takes the place of the bullet; numbered lists keep their numbers */
 .md-body ul > li:has(> input[type="checkbox"], > p > input[type="checkbox"]) { list-style: none; }
 .md-body li input[type="checkbox"] { width: 16px; height: 16px; margin: 0 .35em 0 0; padding: 0; vertical-align: -2.5px; accent-color: var(--accent); cursor: pointer; }
@@ -423,7 +431,7 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; }
   /* ---- Hide all application chrome, dialogs, overlays and fixed elements ---- */
   #top, #crumbs, #navSide, #actSide, #editorWrap,
   .modal-back, .modal, .modal-msg, .modal-input, .modal-btns,
-  #login, #loginForm, #viewBar, #recentBox, .qs-back, #loadBar, #toasts, .grip, .code-copy { display: none !important; }
+  #login, #loginForm, #viewBar, #recentBox, .qs-back, #loadBar, #toasts, .grip, .code-copy, .fold-btn { display: none !important; }
 
   /* ---- Let the document flow across printed pages ---- */
   html, body, #app, #layout, #content {

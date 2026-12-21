@@ -13,6 +13,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Quick access (2026-12-20): pins (button next to the search bar), own "Last used" box below the shelves box on the home screen,
   quick search on **Alt+K**, back button in the empty area above the page box, far left next to the side panel (see section 14).
 - **Table of contents** (2026-12-21): "Contents" in the left side panel below the folder tree, built from the page headings (h1 = level 1, h2 = level 2 ...), see section 19.
+- **Foldable headings** `## Title [-]` / `[+]` (2026-12-21), see section 7.
 - **Checkboxes** in task lists can be ticked in the page view and the editor preview (2026-12-21), see section 7.
 - **Copy button on code blocks** (2026-12-21), see section 7.
 - **Assets view rebuilt** (2026-12-21): new tiles and detail dialog, shows which pages use a file, filter for unused files, see section 12.
@@ -283,6 +284,16 @@ code spans and code blocks are NOT processed for wiki links.
 - Copies the plain code without the last line break (a command pasted into a terminal does not start by itself). Toast `code.copied`; hidden in print.
 - `copyText(text, message)` is the one place that writes to the clipboard (also used by the Assets view), with the fallback for plain http.
 - Tested with Playwright (2026-12-21): clipboard content with the Clipboard API and with the plain http fallback, long lines, preview, print.
+
+### Foldable headings `## Title [-]` (added 2026-12-21)
+- Own extension (GFM has nothing for this; GitHub only knows the HTML tag `<details>`, and the wiki escapes HTML). `[-]` at the end of a heading = foldable, starts closed;
+  `[+]` = foldable, starts open. There must be a space before the bracket. `\[-]` stays normal text. The marker is not shown and not part of the anchor (`#title`).
+- The `heading` renderer sets `data-fold="closed|open"`; `setupFolds()` adds the arrow right of the text, `applyFolds()` hides (`.folded`) every sibling up to the next
+  heading of the **same or a higher level** (so a closed `##` also hides its `###`).
+- The state is only on the screen; opening the page again starts as written. In the editor **preview** everything starts open, and the state is kept while typing (`previewFolds`).
+- Jumps open closed sections (`revealFold()`): in-page links, `[[Page#Heading]]`, the contents in the side panel, "Used on" in the Assets view.
+- Print / PDF always shows everything (`.folded` only applies to `@media screen`). Typical use: a hand-written table of contents at the top of a page.
+- Tests: markers in `test/render.js`; Playwright (2026-12-21): folding, levels, nested, keyboard, jumps, preview while typing, side panel, print.
 
 ### Checkboxes that can be ticked (added 2026-12-21)
 - Task lists (`- [ ] text`) can be ticked in the page view and in the editor preview. This is the **only** edit possible outside the editor (user's decision).

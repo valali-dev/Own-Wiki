@@ -101,6 +101,10 @@ t('heading duplicate', '# Notes\n## Notes\n### Notes', ['data-hid="notes"', 'dat
 t('heading counter resets', '# Notes', ['data-hid="notes"'], [' id=']);
 t('heading with markdown', '## **Bold** and `code`', ['data-hid="bold-and-code"'], [' id=']);
 t('heading Q&A', '## Q&A', ['data-hid="qa"'], [' id=']);
+t('fold closed', '## Contents [-]\n\ntext', ['<h2 data-hid="contents" data-fold="closed">Contents</h2>']);
+t('fold open, with markup', '### My **big** list [+]', ['data-hid="my-big-list" data-fold="open">My <strong>big</strong> list</h3>']);
+t('fold duplicate slug', '# A\n## A [-]', ['data-hid="a-1" data-fold="closed"']);
+t('fold: normal text stays', '# a \\[-]\n# b `[-]`\n# c[-]\n# d [ ]\n# [-] e\n# f [x]', ['a [-]</h1>','<code>[-]</code>','c[-]</h1>','d [ ]</h1>','[-] e</h1>'], ['data-fold']);
 t('heading xss', '# <script>alert(1)</script>', ['data-hid="scriptalert1script"', '\u0026lt;script\u0026gt;'], [' id=', '<script']);
 
 // --- Link tests (anchor links, regular links) ---

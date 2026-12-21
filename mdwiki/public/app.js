@@ -179,6 +179,8 @@ const DEFAULT_TEXT = {
   "assets.confirmDelete": "Delete {name}? Pages that use it will show a broken image. This cannot be undone.",
   "assets.copied": "Markdown link copied",
   "task.changed": "This page was changed somewhere else in the meantime. It has been reloaded, please tick the box again.",
+  "fold.open": "Expand section",
+  "fold.close": "Collapse section",
   "code.copy": "Copy code",
   "code.copied": "Code copied",
   "assets.copyFailed": "Copying to clipboard failed",
@@ -710,6 +712,7 @@ function scrollToAnchor(root, anchor) {
   const elements = root.querySelectorAll("[data-hid]");
   for (const el of elements) {
     if (el.dataset.hid === targetSlug) {
+      if (typeof revealFold === "function") revealFold(el);
       el.scrollIntoView({ block: "start" });
       return true;
     }
@@ -814,8 +817,16 @@ const mdParser =
           html({ text, block }) {
             return block ? `<p>${esc(text.trim())}</p>\n` : esc(text);
           },
-          heading({ tokens, depth }) {
-            const html = this.parser.parseInline(tokens);
+          heading({ tokens, depth, text }) {
+            let html = this.parser.parseInline(tokens);
+            // Foldable heading: "## Title [-]" starts closed, "## Title [+]" starts open. The marker is not shown and
+            // not part of the anchor. "\\[-]" or `[-]` stay normal text. The arrow is added by setupFolds().
+            const foldMark = /\s\[([-+])\]$/.exec(text.trim());
+            let foldAttr = "";
+            if (foldMark && /\s\[[-+]\]\s*$/.test(html)) {
+              html = html.replace(/\s+\[[-+]\]\s*$/, "");
+              foldAttr = ` data-fold="${foldMark[1] === "-" ? "closed" : "open"}"`;
+            }
             // Get plain text for slug: strip tags and decode HTML entities from esc()
             const plain = decodeHtmlEntities(stripTags(html));
             let slug = slugifyHeading(plain);
@@ -830,7 +841,7 @@ const mdParser =
             }
             // Output heading with data-hid (escaped). Omit attribute if slug is empty.
             const hidAttr = slug ? ` data-hid="${esc(slug)}"` : "";
-            return `<h${depth}${hidAttr}>${html}</h${depth}>`;
+            return `<h${depth}${hidAttr}${foldAttr}>${html}</h${depth}>`;
           },
           link({ href, title, tokens }) {
             // In-page anchor links: #anchor - no target="_blank", no rel, add data-anchor
@@ -1372,6 +1383,7 @@ function renderPageView() {
   $("viewBar").hidden = false;
   addCodeCopyButtons($("view"));
   enableTasks($("view"));
+  setupFolds($("view"));
   renderToc();
 }
 // ---- Copy button on code blocks (page view and editor preview) ----
@@ -1391,6 +1403,64 @@ document.addEventListener("click", (e) => {
   if (!b) return;
   // Without the last line break: pasted into a terminal, the command does not start by itself
   copyText(b.closest(".code-wrap").querySelector("pre").textContent.replace(/\n$/, ""), t("code.copied"));
+});
+// ---- Foldable headings ("## Title [-]" closed, "## Title [+]" open) ----
+// A closed heading hides everything up to the next heading of the same or a higher level. The state is only on the
+// screen: opening the page again starts as written in the Markdown.
+// Editor preview: everything starts open (you want to see what you write); previewFolds keeps the state while typing.
+let previewFolds = {}; // data-hid -> "open" | "closed"
+const headLevel = (el) => (/^H[1-6]$/.test(el.tagName) ? Number(el.tagName[1]) : 0);
+function setupFolds(root, states) {
+  const heads = [...root.querySelectorAll("[data-fold]")];
+  for (const h of heads) {
+    if (states) h.dataset.fold = states[h.dataset.hid] || "open";
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "fold-btn";
+    b.innerHTML = svgIcon("i-chevron");
+    h.append(b);
+  }
+  for (const box of new Set(heads.map((h) => h.parentElement))) applyFolds(box);
+}
+// Show or hide the blocks in one container (page, quote, list item) according to its headings
+function applyFolds(box) {
+  let closed = 0; // level of the closed heading we are under, 0 = none
+  for (const el of box.children) {
+    const level = headLevel(el);
+    if (level && level <= closed) closed = 0;
+    el.classList.toggle("folded", closed > 0);
+    const b = el.dataset.fold && el.querySelector(".fold-btn");
+    if (!b) continue;
+    const isClosed = el.dataset.fold === "closed";
+    const label = t(isClosed ? "fold.open" : "fold.close");
+    b.setAttribute("aria-expanded", String(!isClosed));
+    b.setAttribute("aria-label", label);
+    b.title = label;
+    if (isClosed && !closed) closed = level;
+  }
+}
+function setFold(h, state) {
+  h.dataset.fold = state;
+  if (h.closest("#preview")) previewFolds[h.dataset.hid] = state;
+  applyFolds(h.parentElement);
+}
+// Open every closed section around an element (jump targets), and the heading itself if it is closed
+function revealFold(el) {
+  if (el.dataset.fold === "closed") setFold(el, "open");
+  let hidden;
+  while ((hidden = el.closest(".folded"))) {
+    let h = hidden.previousElementSibling;
+    while (h && !(h.dataset.fold === "closed" && !h.classList.contains("folded"))) h = h.previousElementSibling;
+    if (!h) return;
+    setFold(h, "open");
+  }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".fold-btn");
+  if (!b) return;
+  const h = b.parentElement;
+  setFold(h, h.dataset.fold === "closed" ? "open" : "closed");
+  if (!editing) tocSpy();
 });
 // ---- Checkboxes that can be ticked (page view and editor preview) ----
 // The only thing that can be changed outside the editor. A click changes exactly one character in the Markdown.
@@ -1616,23 +1686,28 @@ $("toc").addEventListener("click", (e) => {
   if (!a) return;
   e.preventDefault();
   const target = [...$("view").querySelectorAll(".md-body [data-hid]")].find((h) => h.dataset.hid === a.dataset.toc);
-  if (target) target.scrollIntoView({ block: "start" });
+  if (!target) return;
+  revealFold(target);
+  target.scrollIntoView({ block: "start" });
 });
 // Mark the heading whose section is at the top of the content area
 function tocSpy() {
   if ($("tocBox").hidden) return;
   const top = $("content").getBoundingClientRect().top + 90; // below the sticky back arrow
-  let current = null;
+  let current = null,
+    last = null;
   for (const h of $("view").querySelectorAll(".md-body [data-hid]")) {
-    if (!/^H[1-6]$/.test(h.tagName)) continue;
+    if (h.getClientRects().length) last = h.dataset.hid; // the last one that is not in a folded section
+  }
+  for (const h of $("view").querySelectorAll(".md-body [data-hid]")) {
+    if (!/^H[1-6]$/.test(h.tagName) || !h.getClientRects().length) continue;
     if (h.getBoundingClientRect().top <= top) current = h.dataset.hid;
     else break;
   }
   // Scrolled to the very end: the last heading counts as current, even if it cannot reach the top
   const c = $("content");
   if (c.scrollTop > 0 && c.scrollTop + c.clientHeight >= c.scrollHeight - 2) {
-    const all = $("toc").querySelectorAll("[data-toc]");
-    if (all.length) current = all[all.length - 1].dataset.toc;
+    if (last) current = last;
   }
   let on = null;
   for (const a of $("toc").querySelectorAll("[data-toc]")) {
@@ -1803,6 +1878,7 @@ async function openAssetPage(path, f) {
     new Promise((r) => setTimeout(r, 2000)),
   ]);
   if (!el.isConnected) return;
+  revealFold(el);
   el.scrollIntoView({ block: "center" });
   el.classList.add("asset-found");
   setTimeout(() => el.classList.remove("asset-found"), 1800);
@@ -1946,6 +2022,7 @@ function renderPreview(text) {
   $("preview").innerHTML = mdWithLines(text === undefined ? editorValue() : text);
   addCodeCopyButtons($("preview"));
   enableTasks($("preview"));
+  setupFolds($("preview"), previewFolds);
   if (syncActive() && !taskInPreview) syncFromEditor(); // while typing, the preview stays where you write
 }
 // Anchors in the preview: [{ line, y }] sorted, plus the end of the document
@@ -1954,6 +2031,7 @@ function previewAnchors() {
   const base = pv.getBoundingClientRect().top - pv.scrollTop;
   const list = [{ line: 0, y: 0 }];
   for (const el of pv.querySelectorAll("[data-line]")) {
+    if (!el.getClientRects().length) continue; // in a folded section
     const line = Number(el.dataset.line);
     const y = el.getBoundingClientRect().top - base;
     if (line > list[list.length - 1].line) list.push({ line, y });
@@ -2583,6 +2661,7 @@ async function openEditor() {
   if (!n || n.type !== "page") return;
   await taskQueue; // ticked checkboxes must be saved first, the editor starts with that text
   if (editing || sel !== n.path) return;
+  previewFolds = {};
   editing = true;
   dirty = false;
   $("view").hidden = true;
