@@ -61,6 +61,25 @@ function startServer() {
     r = await api('GET', '/api/assets');
     ok(r.status === 200 && r.data.files.some((f) => f.name === 'spec.pdf' && f.markdown === '[spec.pdf](/files/assets/spec.pdf)'), 'assets list lists the pdf with link markdown');
 
+    console.log('Used on (which pages show a file)');
+    // Files copied into data/assets/ by hand can have names the upload would have cleaned
+    for (const n of ['my pic (1).png', 'only.png', 'my.png']) fs.writeFileSync(path.join(DATA, 'assets', n), png);
+    const put = (p, content) => api('PUT', '/api/page', { path: p, content });
+    await put('Shelf/Book/A.md', '![x](/files/assets/asset.png) text ![x|200](/files/assets/asset.png "title")\n[doc](/files/assets/spec.pdf)');
+    await put('Shelf/Book/B.md', '<img src="/files/assets/asset.png" width="20">\n![y](/files/assets/my%20pic%20(1).png)');
+    await put('Shelf/C.md', '![z](</files/assets/my pic (1).png>) and ![gone](/files/assets/missing.png) and asset.png as plain text');
+    r = await api('GET', '/api/assets');
+    const used = (n) => JSON.stringify(r.data.files.find((f) => f.name === n).usedIn);
+    ok(used('asset.png') === JSON.stringify([{ path: 'Shelf/Book/A.md', count: 2 }, { path: 'Shelf/Book/B.md', count: 1 }]), 'image: both pages with the number of uses (Markdown, size, title, HTML)');
+    ok(used('spec.pdf') === JSON.stringify([{ path: 'Shelf/Book/A.md', count: 1 }]), 'pdf link counts as a use');
+    ok(used('my pic (1).png') === JSON.stringify([{ path: 'Shelf/Book/B.md', count: 1 }, { path: 'Shelf/C.md', count: 1 }]), 'name with spaces and brackets, as %20 and as <...> URL');
+    ok(used('only.png') === '[]' && used('my.png') === '[]', 'unused files have an empty list (no match on a part of a name)');
+    const af = r.data.files.find((f) => f.name === 'asset.png');
+    ok(af.size === png.length && Math.abs(Date.now() - af.mtime) < 60000, 'size and date are in the list');
+    await api('POST', '/api/rename', { from: 'Shelf/Book/B.md', to: 'Shelf/Book/B2.md' });
+    r = await api('GET', '/api/assets');
+    ok(used('asset.png').includes('B2.md') && !used('asset.png').includes('B.md'), 'a renamed page shows up under its new path');
+
     console.log('Delete assets');
     r = await api('DELETE', '/api/asset?name=asset.png');
     ok(r.status === 200 && r.data.ok === true, 'uploaded png can be deleted (200, {ok:true})');

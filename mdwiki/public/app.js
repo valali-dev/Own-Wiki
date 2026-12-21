@@ -179,7 +179,21 @@ const DEFAULT_TEXT = {
   "assets.confirmDelete": "Delete {name}? Pages that use it will show a broken image. This cannot be undone.",
   "assets.copied": "Markdown link copied",
   "assets.copyFailed": "Copying to clipboard failed",
+  "assets.confirmDeleteUnused": "Delete {name}? No page uses it. This cannot be undone.",
   "assets.empty": "No assets yet. Drop images here.",
+  "assets.upload": "Upload",
+  "assets.dropHint": "Drop images or PDFs anywhere here to upload them.",
+  "assets.filterAll": "All",
+  "assets.unused": "Not used",
+  "assets.usedOne": "Used on {n} page",
+  "assets.usedMany": "Used on {n} pages",
+  "assets.usedIn": "Used on",
+  "assets.unusedLong": "No page uses this file.",
+  "assets.dimensions": "Dimensions",
+  "assets.size": "Size",
+  "assets.added": "Added",
+  "assets.openFile": "Open in new tab",
+  "assets.close": "Close",
   "upload.typeNotAllowed": "File type “{ext}” not allowed. Allowed: png, jpg, jpeg, gif, webp, svg, pdf",
   "upload.unknownType": "unknown",
   "upload.failed": "Upload failed (status {status})",
@@ -1505,53 +1519,79 @@ function tocSpy() {
 $("content").addEventListener("scroll", () => requestAnimationFrame(tocSpy), { passive: true });
 // Back button (top left of a page): go to the previous wiki location if there is one,
 // otherwise one level up (the chapter/book/shelf of the page, or home).
-function goBack() {
+async function goBack() {
   while (navStack.length) {
     const prev = navStack.pop();
+    if (prev === NAV_ASSETS) return (await leaveEditor()) && showAssets();
     if (prev !== sel && (prev === "" || index.has(prev))) return go(prev, undefined, { noHistory: true });
   }
   const n = index.get(sel);
   return go(n ? n.parent : "", undefined, { noHistory: true });
 }
 
-// ---- Assets view (upload images without a page) ----
+// ---- Assets view (all uploaded files, where they are used, upload without a page) ----
+const NAV_ASSETS = "\0assets"; // entry in navStack: the back button of a page returns to the Assets view
+let assetFiles = []; // last answer of GET /api/assets
+let assetFilter = "all"; // "all" | "unused"
+
 async function showAssets() {
   currentRender = showAssets;
   sel = "";
   try {
-    const data = await api("GET", "/api/assets");
-    renderAssets(data.files || []);
+    await loadAssets();
   } catch (e) {
     uiAlert(e.message);
   }
   chrome(t("assets.title"));
 }
+async function loadAssets() {
+  const data = await api("GET", "/api/assets");
+  assetFiles = data.files || [];
+  if (currentRender === showAssets) renderAssets(); // not when the user has moved on in the meantime
+}
 
-function renderAssets(files) {
-  const titleHtml = `<h1 class="vh">${ico("page")}<span>${esc(t("assets.title"))}</span></h1>`;
-  const emptyText = t("assets.empty");
-  const gridHtml = files.length
-    ? '<div class="assets-grid" id="assetsGrid">' +
-      files
-        .map((f) => {
-          const isPdf = f.name.toLowerCase().endsWith(".pdf");
-          const thumb = isPdf
-            ? '<div class="asset-pdf" aria-label="PDF">PDF</div>'
-            : `<img class="asset-thumb" src="${esc(f.url)}" alt="${esc(f.name)}" loading="lazy">`;
-          return (
-            `<div class="asset-card" data-url="${esc(f.url)}">` +
-            thumb +
-            `<div class="asset-name">${esc(f.name)}</div>` +
-            `<button class="asset-copy" data-markdown="${esc(f.markdown)}">${esc(t("assets.copy"))}</button>` +
-            `<button class="asset-delete danger" data-name="${esc(f.name)}">${esc(t("assets.delete"))}</button>` +
-            "</div>"
-          );
-        })
-        .join("") +
-      "</div>"
-    : `<p class="muted">${esc(emptyText)}</p>`;
-  setView(titleHtml + `<div class="assets-drop" id="assetsDrop">${gridHtml}</div>`);
-  registerAssetDropEvents($("assetsDrop"));
+const isPdfName = (name) => name.toLowerCase().endsWith(".pdf");
+const svgIcon = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
+function assetUsageText(f) {
+  const n = f.usedIn.length;
+  return n ? tf(n === 1 ? "assets.usedOne" : "assets.usedMany", { n }) : t("assets.unused");
+}
+function fileSizeText(bytes) {
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + " KB";
+  return (bytes / 1024 / 1024).toFixed(1) + " MB";
+}
+
+function renderAssets() {
+  const unused = assetFiles.filter((f) => !f.usedIn.length);
+  if (!unused.length) assetFilter = "all";
+  const files = assetFilter === "unused" ? unused : assetFiles;
+  const filterBtn = (id, text, n) =>
+    `<button data-asset-filter="${id}" class="${assetFilter === id ? "on" : ""}" aria-pressed="${assetFilter === id}"${n ? "" : " disabled"}>${esc(text)} <span class="assets-n">${n}</span></button>`;
+  const tile = (f) =>
+    `<div class="asset-card" data-name="${esc(f.name)}">` +
+    `<button class="asset-open" title="${esc(f.name)}">` +
+    `<span class="asset-thumb">${isPdfName(f.name) ? '<span class="asset-pdf">PDF</span>' : `<img src="${esc(f.url)}" alt="" loading="lazy">`}</span>` +
+    `<span class="asset-name">${esc(f.name)}</span>` +
+    `<span class="asset-use${f.usedIn.length ? "" : " none"}">${esc(assetUsageText(f))}</span>` +
+    "</button>" +
+    `<button class="asset-copy" title="${esc(t("assets.copy"))}" aria-label="${esc(t("assets.copy"))}">${svgIcon("i-copy")}</button>` +
+    "</div>";
+  setView(
+    '<div class="assets-head">' +
+      `<h1 class="vh">${svgIcon("i-assets")}<span>${esc(t("assets.title"))}</span></h1>` +
+      (assetFiles.length
+        ? `<div class="seg assets-filter">${filterBtn("all", t("assets.filterAll"), assetFiles.length)}${filterBtn("unused", t("assets.unused"), unused.length)}</div>`
+        : "") +
+      `<button class="primary" id="assetUpload">${svgIcon("i-upload")}<span>${esc(t("assets.upload"))}</span></button>` +
+      '<input type="file" id="assetFile" multiple hidden accept=".png,.jpg,.jpeg,.gif,.webp,.svg,.pdf">' +
+      "</div>" +
+      '<div class="assets-drop" id="assetsDrop">' +
+      (files.length
+        ? `<p class="muted assets-hint">${esc(t("assets.dropHint"))}</p><div class="assets-grid">${files.map(tile).join("")}</div>`
+        : `<p class="muted assets-empty">${esc(t("assets.empty"))}</p>`) +
+      "</div>",
+  );
 }
 
 let assetDragCount = 0;
@@ -1562,163 +1602,203 @@ function assetHighlight(on) {
   const area = $("assetsDrop");
   if (area) area.classList.toggle("dragover", !!on);
 }
+async function uploadAssets(list) {
+  const files = Array.from(list || []);
+  if (!files.length) return;
+  try {
+    await uploadFiles(files);
+    assetFilter = "all"; // so the new files are visible
+    await loadAssets();
+  } catch (err) {
+    await uiAlert(err.message);
+  }
+}
+async function copyAssetLink(f) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(f.markdown);
+    } else {
+      // Plain http (e.g. http://<LAN-IP>:3100): the Clipboard API is blocked,
+      // so fall back to a hidden textarea + document.execCommand("copy").
+      const focused = document.activeElement;
+      const ta = document.createElement("textarea");
+      ta.value = f.markdown;
+      ta.style.cssText = "position:fixed;opacity:0;left:0;top:0";
+      document.body.appendChild(ta);
+      ta.select();
+      const done = document.execCommand("copy");
+      ta.remove();
+      if (focused && focused.focus) focused.focus();
+      if (!done) throw new Error("Copy failed");
+    }
+    toast(t("assets.copied"));
+  } catch (err) {
+    await uiAlert(t("assets.copyFailed"));
+  }
+}
+// Returns true when the file was deleted
+async function deleteAsset(f) {
+  const key = f.usedIn.length ? "assets.confirmDelete" : "assets.confirmDeleteUnused";
+  if (!(await uiConfirm(tf(key, { name: f.name }), { danger: true }))) return false;
+  try {
+    await api("DELETE", "/api/asset?name=" + encodeURIComponent(f.name));
+    toast(tf("toast.assetDeleted", { name: f.name }));
+    await loadAssets();
+    return true;
+  } catch (err) {
+    await uiAlert(err.message);
+    return false;
+  }
+}
+// Open a page from the usage list and scroll to the file on it
+async function openAssetPage(path, f) {
+  navStack.push(NAV_ASSETS);
+  await go(path, undefined, { noHistory: true });
+  if (sel !== path) return;
+  const same = (u) => {
+    try {
+      return decodeURIComponent(new URL(u, location.href).pathname) === "/files/assets/" + f.name;
+    } catch (e) {
+      return false;
+    }
+  };
+  const el = [...$("view").querySelectorAll(".md-body img, .md-body a")].find((x) => same(x.src || x.href));
+  if (!el) return;
+  // Images above it change the height while they load: wait for them (at most 2 s), then scroll
+  const imgs = [...$("view").querySelectorAll(".md-body img")].filter((x) => !x.complete);
+  await Promise.race([
+    Promise.all(imgs.map((x) => new Promise((r) => { x.onload = x.onerror = r; }))),
+    new Promise((r) => setTimeout(r, 2000)),
+  ]);
+  if (!el.isConnected) return;
+  el.scrollIntoView({ block: "center" });
+  el.classList.add("asset-found");
+  setTimeout(() => el.classList.remove("asset-found"), 1800);
+}
 
-// Click delegation for the assets view: copy Markdown link / open preview
+// Click delegation for the assets view, and drag & drop on the whole #view while it is shown
+// (so a dropped file never opens in the browser tab)
 function registerAssetClickHandlers() {
   if (window.__assetClickHandlersRegistered) return;
   window.__assetClickHandlersRegistered = true;
 
-  $("view").addEventListener("click", async (e) => {
-    const del = e.target.closest(".asset-delete");
-    if (del) {
-      e.preventDefault();
-      const name = del.dataset.name || "";
-      const msg = tf("assets.confirmDelete", { name: name });
-      if (!await uiConfirm(msg, { danger: true })) return;
-      try {
-        await api("DELETE", "/api/asset?name=" + encodeURIComponent(name));
-        toast(tf("toast.assetDeleted", { name }));
-        const data = await api("GET", "/api/assets");
-        renderAssets(data.files || []);
-      } catch (err) {
-        await uiAlert(err.message);
-      }
-      return;
-    }
-    const copy = e.target.closest(".asset-copy");
-    if (copy) {
-      e.preventDefault();
-      const copiedText = t("assets.copied");
-      const md = copy.dataset.markdown || "";
-      try {
-        if (navigator.clipboard && window.isSecureContext) {
-          await navigator.clipboard.writeText(md);
-        } else {
-          // Plain http (e.g. http://<LAN-IP>:3100): the Clipboard API is blocked,
-          // so fall back to a hidden textarea + document.execCommand("copy").
-          const ta = document.createElement("textarea");
-          ta.value = md;
-          ta.style.position = "fixed";
-          ta.style.opacity = "0";
-          ta.style.left = "0";
-          ta.style.top = "0";
-          document.body.appendChild(ta);
-          ta.select();
-          try {
-            ta.setSelectionRange(0, ta.value.length);
-          } catch (err) {}
-          if (!document.execCommand("copy")) throw new Error("Copy failed");
-          ta.remove();
-        }
-        toast(copiedText);
-      } catch (err) {
-        await uiAlert(t("assets.copyFailed"));
-      }
-      return;
+  $("view").addEventListener("click", (e) => {
+    if (e.target.closest("#assetUpload")) return $("assetFile").click();
+    const filter = e.target.closest("[data-asset-filter]");
+    if (filter) {
+      assetFilter = filter.dataset.assetFilter;
+      return renderAssets();
     }
     const card = e.target.closest(".asset-card");
-    if (card && !e.target.closest(".asset-copy") && !e.target.closest(".asset-delete")) {
-      const thumb = card.querySelector(".asset-thumb");
-      if (thumb) openAssetPreview(thumb.src, thumb.alt);
-      else {
-        const url = card.dataset.url;
-        if (url) window.open(url, "_blank");
+    const f = card && assetFiles.find((x) => x.name === card.dataset.name);
+    if (!f) return;
+    if (e.target.closest(".asset-copy")) copyAssetLink(f);
+    else openAssetDialog(f);
+  });
+  $("view").addEventListener("change", (e) => {
+    if (e.target.id === "assetFile") uploadAssets(e.target.files);
+  });
+
+  const on = (type, fn) =>
+    $("view").addEventListener(type, (e) => {
+      if (!$("assetsDrop") || !assetHasFiles(e)) return;
+      e.preventDefault();
+      fn(e);
+    });
+  on("dragenter", () => assetHighlight(++assetDragCount > 0));
+  on("dragover", () => {});
+  on("dragleave", () => {
+    assetDragCount = Math.max(0, assetDragCount - 1);
+    assetHighlight(assetDragCount > 0);
+  });
+  on("drop", (e) => {
+    assetDragCount = 0;
+    assetHighlight(false);
+    uploadAssets(e.dataTransfer.files);
+  });
+}
+
+// Detail dialog: the image, file details, the pages that use it, and the actions
+function openAssetDialog(f) {
+  const pdf = isPdfName(f.name);
+  const back = document.createElement("div");
+  back.className = "modal-back asset-back";
+  const row = (label, value, cls = "") => `<dt>${esc(label)}</dt><dd class="${cls}">${esc(value)}</dd>`;
+  const pages = f.usedIn
+    .map((u) => {
+      const parts = u.path.replace(/\.md$/i, "").split("/");
+      const name = parts.pop();
+      return (
+        `<button class="asset-page t-page" data-page="${esc(u.path)}">${ico("page")}<span class="asset-page-name">${esc(name)}</span>` +
+        (u.count > 1 ? `<span class="asset-page-count">${u.count}×</span>` : "") +
+        (parts.length ? `<span class="muted asset-page-path">${esc(parts.join(" › "))}</span>` : "") +
+        "</button>"
+      );
+    })
+    .join("");
+  back.innerHTML =
+    '<div class="modal asset-dlg" role="dialog" aria-modal="true" aria-labelledby="assetDlgName">' +
+    `<div class="asset-dlg-head"><h2 id="assetDlgName">${esc(f.name)}</h2>` +
+    `<button data-a="close" title="${esc(t("assets.close"))}" aria-label="${esc(t("assets.close"))}">${svgIcon("i-close")}</button></div>` +
+    `<div class="asset-stage">${pdf ? '<span class="asset-pdf">PDF</span>' : `<img src="${esc(f.url)}" alt="${esc(f.name)}">`}</div>` +
+    '<div class="asset-info">' +
+    `<div class="side-title">${esc(t("assets.usedIn"))}</div>` +
+    (pages ? `<div class="asset-pages">${pages}</div>` : `<p class="muted asset-nopage">${esc(t("assets.unusedLong"))}</p>`) +
+    `<div class="side-title">${esc(t("side.details"))}</div>` +
+    `<dl class="asset-facts">${pdf ? "" : row(t("assets.dimensions"), "–", "asset-dim")}${row(t("assets.size"), fileSizeText(f.size))}` +
+    `${row(t("assets.added"), new Date(f.mtime).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }))}</dl>` +
+    '<div class="asset-acts">' +
+    `<button class="primary" data-a="copy">${svgIcon("i-copy")}<span>${esc(t("assets.copy"))}</span></button>` +
+    `<a class="asset-btn" href="${esc(f.url)}" target="_blank" rel="noopener">${svgIcon("i-open")}<span>${esc(t("assets.openFile"))}</span></a>` +
+    `<button class="danger" data-a="delete">${svgIcon("i-trash")}<span>${esc(t("assets.delete"))}</span></button>` +
+    "</div></div></div>";
+
+  const img = back.querySelector(".asset-stage img");
+  if (img)
+    img.onload = () => {
+      // An SVG has no pixel size of its own
+      if (!f.name.toLowerCase().endsWith(".svg")) back.querySelector(".asset-dim").textContent = `${img.naturalWidth} × ${img.naturalHeight} px`;
+    };
+  const prevFocus = document.activeElement;
+  const close = () => {
+    document.removeEventListener("keydown", onKey, true);
+    back.remove();
+    if (prevFocus && prevFocus.isConnected) prevFocus.focus();
+  };
+  const onKey = (e) => {
+    if ([...document.querySelectorAll(".modal-back")].pop() !== back) return; // the confirm dialog is on top
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    } else if (e.key === "Tab") {
+      // Keep the focus inside the dialog
+      const els = [...back.querySelectorAll("button, a[href]")];
+      const edge = e.shiftKey ? els[0] : els[els.length - 1];
+      if (document.activeElement === edge || !back.contains(document.activeElement)) {
+        e.preventDefault();
+        (e.shiftKey ? els[els.length - 1] : els[0]).focus();
       }
     }
+  };
+  document.addEventListener("keydown", onKey, true);
+  back.addEventListener("mousedown", (e) => {
+    if (e.target === back) close();
   });
-
-  // Drag & drop on #view while the Assets view is shown: a file dropped next to
-  // the drop area is uploaded and never opens in the browser tab.
-  $("view").addEventListener("dragenter", (e) => {
-    if (!$("assetsDrop") || !assetHasFiles(e)) return;
-    e.preventDefault();
-    assetDragCount++;
-    assetHighlight(true);
-  });
-  $("view").addEventListener("dragover", (e) => {
-    if (!$("assetsDrop") || !assetHasFiles(e)) return;
-    e.preventDefault();
-  });
-  $("view").addEventListener("dragleave", (e) => {
-    if (!$("assetsDrop") || !assetHasFiles(e)) return;
-    assetDragCount = Math.max(0, assetDragCount - 1);
-    assetHighlight(assetDragCount > 0);
-  });
-  $("view").addEventListener("drop", async (e) => {
-    if (!$("assetsDrop") || !assetHasFiles(e)) return;
-    e.preventDefault();
-    assetDragCount = 0;
-    assetHighlight(false);
-    if (e.target.closest(".assets-drop")) return; // the drop area handles it
-    const files = e.dataTransfer ? e.dataTransfer.files : null;
-    if (!files || !files.length) return;
-    try {
-      await uploadFiles(Array.from(files));
-      const data = await api("GET", "/api/assets");
-      renderAssets(data.files || []);
-    } catch (err) {
-      await uiAlert(err.message);
+  back.addEventListener("click", async (e) => {
+    const page = e.target.closest("[data-page]");
+    if (page) {
+      close();
+      return openAssetPage(page.dataset.page, f);
     }
+    const act = e.target.closest("[data-a]");
+    if (!act) return;
+    if (act.dataset.a === "close") close();
+    else if (act.dataset.a === "copy") copyAssetLink(f);
+    else if (await deleteAsset(f)) close();
   });
-}
-
-let assetPreviewOverlay = null;
-function openAssetPreview(src, name) {
-  if (!assetPreviewOverlay) {
-    assetPreviewOverlay = document.createElement("div");
-    assetPreviewOverlay.id = "assetPreview";
-    assetPreviewOverlay.innerHTML =
-      '<div class="asset-preview-back">' +
-      '<button class="asset-preview-close">&#215;</button>' +
-      '<img class="asset-preview-img" src="" alt="">' +
-      '<p class="asset-preview-name"></p>' +
-      "</div>";
-    document.body.appendChild(assetPreviewOverlay);
-    assetPreviewOverlay.querySelector(".asset-preview-close").onclick = closeAssetPreview;
-    assetPreviewOverlay.querySelector(".asset-preview-back").onclick = (ev) => {
-      const back = assetPreviewOverlay.querySelector(".asset-preview-back");
-      if (ev.target === back) closeAssetPreview();
-    };
-  }
-  assetPreviewOverlay.querySelector(".asset-preview-img").src = src;
-  assetPreviewOverlay.querySelector(".asset-preview-name").textContent = name;
-  assetPreviewOverlay.hidden = false;
-}
-function closeAssetPreview() {
-  if (assetPreviewOverlay) assetPreviewOverlay.hidden = true;
-}
-
-function registerAssetDropEvents(area) {
-  if (!area) return;
-  area.addEventListener("dragenter", (e) => {
-    if (!assetHasFiles(e)) return;
-    e.preventDefault();
-    assetDragCount++;
-    assetHighlight(true);
-  });
-  area.addEventListener("dragover", (e) => {
-    if (!assetHasFiles(e)) return;
-    e.preventDefault();
-  });
-  area.addEventListener("dragleave", (e) => {
-    if (!assetHasFiles(e)) return;
-    assetDragCount = Math.max(0, assetDragCount - 1);
-    assetHighlight(assetDragCount > 0);
-  });
-  area.addEventListener("drop", async (e) => {
-    e.preventDefault();
-    assetDragCount = 0;
-    assetHighlight(false);
-    const files = e.dataTransfer ? e.dataTransfer.files : null;
-    if (!files || !files.length) return;
-    try {
-      await uploadFiles(Array.from(files));
-      const data = await api("GET", "/api/assets");
-      renderAssets(data.files || []);
-    } catch (err) {
-      await uiAlert(err.message);
-    }
-  });
+  document.body.appendChild(back);
+  back.querySelector('[data-a="close"]').focus();
 }
 
 // ---- Editor preview with scroll sync (setting "syncScroll", on by default) ----

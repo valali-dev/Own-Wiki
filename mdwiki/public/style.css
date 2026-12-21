@@ -140,27 +140,70 @@ aside { overflow: auto; padding: 14px 12px; }
 .card.t-shelf { border-left-color: var(--c-shelf); } .card.t-book { border-left-color: var(--c-book); }
 .card.t-chapter { border-left-color: var(--c-chapter); } .card.t-page { border-left-color: var(--c-page); }
 
-/* Assets view */
-.assets-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-top: 16px; border: 2px solid transparent; padding: 10px; }
-.assets-grid.dragover { border-color: var(--accent); background: var(--hover); }
-.asset-card { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 8px; border: 1px solid var(--line); background: var(--bg); cursor: pointer; }
-.asset-card:hover { background: var(--hover); }
-.asset-thumb { width: 140px; height: 140px; object-fit: cover; border: 1px solid var(--line); background: var(--panel); display: block; }
-.asset-name { font-size: 13px; text-align: center; overflow-wrap: anywhere; color: var(--fg); line-height: 1.3; }
-.asset-copy { font-size: 12px; padding: 4px 8px; }
-
-/* Assets view drop zone: always visible, holds the grid or the empty text */
-.assets-drop { display: block; min-height: 50vh; border: 2px dashed var(--line); background: var(--panel); }
+/* ===== Assets view ===== */
+.assets-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; }
+.assets-head h1.vh { margin: 0 auto 0 0; font-size: 28px; display: flex; gap: 10px; align-items: center; }
+.assets-head h1.vh svg { width: 28px; height: 28px; }
+.assets-head button { display: flex; align-items: center; gap: 7px; }
+.assets-head button svg { width: 16px; height: 16px; }
+.assets-n { opacity: .7; font-variant-numeric: tabular-nums; }
+.assets-hint { margin: 0 0 14px; font-size: 13px; }
+.assets-drop { margin: 10px -12px -12px; padding: 12px; min-height: 45vh; border: 2px dashed transparent; }
 .assets-drop.dragover { border-color: var(--accent); background: var(--hover); }
-.assets-drop .assets-grid { border: none; padding: 0; margin: 0; }
-.asset-pdf { width: 140px; height: 140px; border: 1px solid var(--line); background: var(--panel); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 26px; color: var(--muted); }
+.assets-empty { display: grid; place-items: center; min-height: 40vh; margin: 0; border: 2px dashed var(--line); }
+.assets-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+.asset-card { position: relative; min-width: 0; border: 1px solid var(--line); background: var(--bg); }
+.asset-card:hover, .asset-card:focus-within { border-color: var(--accent); }
+.asset-open { display: grid; width: 100%; padding: 0 0 10px; border: 0; background: transparent; text-align: left; }
+.asset-open:focus-visible, .asset-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.asset-thumb { display: grid; place-items: center; height: 140px; padding: 8px; margin-bottom: 9px; border-bottom: 1px solid var(--line); overflow: hidden; }
+.asset-thumb img { max-width: 100%; max-height: 123px; display: block; }
+.asset-name, .asset-use { padding: 0 44px 0 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asset-name { font-size: 14px; }
+.asset-use { font-size: 12.5px; color: var(--muted); }
+.asset-use.none { font-style: italic; }
+.asset-copy { position: absolute; right: 8px; bottom: 12px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; background: transparent; color: var(--muted); }
+.asset-copy:hover { color: var(--fg); }
+.asset-copy svg { width: 17px; height: 17px; }
+.asset-pdf { display: grid; place-items: center; width: 76px; height: 98px; border: 1px solid var(--line); border-top: 4px solid var(--danger); background: var(--panel); color: var(--muted); font-weight: 700; font-size: 19px; }
+/* Transparent images: a light checked background, so dark and light pictures are both visible */
+.asset-thumb img, .asset-stage img { background: repeating-conic-gradient(#e3e3e3 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
 
-/* Asset preview overlay */
-#assetPreview { position: fixed; inset: 0; z-index: 150; display: grid; place-items: center; background: rgba(0,0,0,.75); }
-.asset-preview-back { position: relative; background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--accent); padding: 14px; max-width: 88vw; max-height: 82vh; display: flex; flex-direction: column; align-items: center; gap: 8px; box-shadow: 6px 6px 0 rgba(0,0,0,.4); }
-.asset-preview-close { position: absolute; right: 8px; top: 8px; border: 0; background: var(--danger); color: #fff; width: 28px; height: 28px; padding: 0; line-height: 1; font-size: 20px; }
-.asset-preview-img { max-width: 80vw; max-height: 55vh; border: 1px solid var(--line); background: #fff; display: block; }
-.asset-preview-name { margin: 0; color: var(--fg); font-size: 14px; text-align: center; overflow-wrap: anywhere; }
+/* Detail dialog of a file: title bar with the close button, image on the left, usage and actions on the right */
+.modal.asset-dlg { max-width: 1060px; max-height: calc(100vh - 32px); padding: 0; gap: 0; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 300px; }
+.asset-dlg-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; border-bottom: 1px solid var(--line); }
+.asset-dlg-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asset-dlg-head button { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; background: transparent; }
+.asset-dlg-head svg { width: 20px; height: 20px; }
+.asset-stage { display: grid; place-items: center; min-height: 340px; padding: 18px; background: var(--bg); overflow: hidden; }
+.asset-stage img { display: block; max-width: 100%; max-height: min(68vh, 620px); }
+.asset-stage .asset-pdf { width: 130px; height: 168px; font-size: 32px; }
+.asset-info { display: flex; flex-direction: column; min-height: 0; padding: 12px; border-left: 1px solid var(--line); overflow: auto; }
+.asset-pages { display: grid; gap: 2px; margin-bottom: 16px; }
+.asset-page { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 6px; border: 0; background: transparent; text-align: left; }
+.asset-page svg { width: 16px; height: 16px; }
+.asset-page-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asset-page:hover .asset-page-name { text-decoration: underline; }
+.asset-page-count { font-size: 12.5px; color: var(--muted); }
+.asset-page-path { grid-column: 2 / -1; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asset-nopage { margin: 0 6px 18px; font-size: 14px; }
+.asset-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 14px; margin: 0 6px 20px; font-size: 13.5px; }
+.asset-facts dt { color: var(--muted); } .asset-facts dd { margin: 0; }
+.asset-acts { display: grid; gap: 6px; margin-top: auto; }
+.asset-acts > * { display: flex; align-items: center; gap: 9px; }
+.asset-acts svg { width: 16px; height: 16px; }
+.asset-btn { border: 1px solid var(--line); padding: 6px 12px; color: inherit; text-decoration: none; }
+.asset-btn:hover { background: var(--hover); }
+.asset-acts .danger { margin-top: 14px; } /* apart from the harmless buttons */
+@media (max-width: 760px) {
+  .modal.asset-dlg { grid-template: auto auto auto / minmax(0, 1fr); overflow: auto; }
+  .asset-stage { min-height: 0; } .asset-stage img { max-height: 45vh; }
+  .asset-info { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  .assets-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+}
+body:has(.asset-back) #toasts { z-index: 110; } /* "link copied" must be visible above the dialog */
+/* Short frame around the file after a click on a page in the usage list */
+.asset-found { outline: 3px solid var(--accent); outline-offset: 4px; }
 
 /* editor */
 #editorWrap { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
@@ -369,7 +412,6 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; }
   /* ---- Hide all application chrome, dialogs, overlays and fixed elements ---- */
   #top, #crumbs, #navSide, #actSide, #editorWrap,
   .modal-back, .modal, .modal-msg, .modal-input, .modal-btns,
-  #assetPreview,
   #login, #loginForm, #viewBar, #recentBox, .qs-back, #loadBar, #toasts, .grip { display: none !important; }
 
   /* ---- Let the document flow across printed pages ---- */

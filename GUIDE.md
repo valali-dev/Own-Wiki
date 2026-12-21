@@ -13,6 +13,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Quick access (2026-12-20): pins (button next to the search bar), own "Last used" box below the shelves box on the home screen,
   quick search on **Alt+K**, back button in the empty area above the page box, far left next to the side panel (see section 14).
 - **Table of contents** (2026-12-21): "Contents" in the left side panel below the folder tree, built from the page headings (h1 = level 1, h2 = level 2 ...), see section 19.
+- **Assets view rebuilt** (2026-12-21): new tiles and detail dialog, shows which pages use a file, filter for unused files, see section 12.
 - **Resizable side panels** (2026-12-21): drag the edges to change the width or close a panel, drag the line between folder tree and contents, see section 20.
 - **Settings** (2026-12-21): account menu → "Settings…", stored per browser: visible spaces and tabs in the editor, scroll sync of editor and preview (section 18).
 - **Toasts** (2026-12-21): short confirmations at the bottom right for confirmed actions (saved, created, moved, deleted, pinned,
@@ -41,7 +42,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 | Test | Result |
 |---|---|
 | `node test/render.js` (renderer, XSS, wiki links, anchors, image sizes, mdWithLines) | all passed |
-| `node test/assets.js` (assets API, logo, wordmark and favicon files) | 31 passed, 0 failed |
+| `node test/assets.js` (assets API, usage search, logo, wordmark and favicon files) | 37 passed, 0 failed |
 | `node test/zip.js` (ZIP writer) | 9 passed, 0 failed |
 | `node test/cm6-vendor.js` | not run this time (vendor files unchanged) |
 | `node test/app-lint.js` | OK |
@@ -364,16 +365,27 @@ The console prints `mdwiki running on port ...`; open that address in the browse
 | PUT | `/api/pins` | `{pins: [paths]}` replace the pin list (validated, see section 14) |
 | GET | `/files/assets/x.png` | Serve file (never `.md`) |
 
-## 12. Assets view
+## 12. Assets view (rebuilt 2026-12-21)
 
-The Assets view (`showAssets()` / `renderAssets()` in `app.js`, reached through the "Assets" top-nav button) lists the files in `data/assets/` (the same folder editor uploads land in) through `GET /api/assets` (login required).
+`showAssets()` / `renderAssets()` in `app.js` (top-nav button "Assets") lists the files in `data/assets/` (the folder editor uploads land in) through `GET /api/assets`.
 
-- **Tiles:** images (png, jpg, gif, webp, svg) show as thumbnail tiles with name + "Copy Markdown link" button; PDFs show as a square "PDF" CSS box (no `img` element) whose markdown is a normal link `[name](url)`. Both `/api/assets` and `/api/upload` return `[name](url)` for `.pdf` files, `![name](url)` for everything else. Clicking a PDF tile opens the file in a new tab.
-- **Delete:** every tile also gets a small "Delete" button next to "Copy Markdown link" (class `danger`, `data-name` with the file name). It shows the danger confirm dialog (`assets.confirmDelete`, `{name}` replaced by the file name); on confirm the frontend calls `DELETE /api/asset?name=`, then reloads the list. The server rejects empty names, names with `/` or `\`, NUL bytes, names starting with a dot, and anything where `path.basename(name) !== name` with 400, and answers 404 when the file is missing or not a regular file. Folders are never deleted. Deleted files are gone for good: restore only from a backup.
-- **Drop zone:** `renderAssets` always renders an `.assets-drop` block (min-height about 50vh) containing the grid or the text "No assets yet. Drop images here." The `dragenter`/`dragover`/`dragleave`/`drop` events go on this whole area. While the Assets view is shown, `dragover`/`drop` also run on `#view`, so a file dropped next to the zone is uploaded and never opens in the browser tab. A dragenter/dragleave counter (`assetDragCount`) toggles the highlight only when the count transitions 0 to 1 or 1 to 0, so it does not flicker over child elements.
-- **Copy button:** `navigator.clipboard.writeText` is used only when `navigator.clipboard && window.isSecureContext`. The wiki runs on plain `http://<LAN-IP>:3100`, where the Clipboard API is blocked; then the code falls back to a hidden `<textarea>` + `document.execCommand("copy")` and removes the textarea. Success shows "Copied" (`assets.copied`), failure shows the existing alert ("Copying to clipboard failed").
-- `registerAssetClickHandlers()` is guarded by a flag (`window.__assetClickHandlersRegistered`) so it only registers once, like `registerEditorFileEvents()`.
-- `showAssets()` calls `chrome(t("assets.title", "Assets"))` so the breadcrumbs end with "Assets".
+- **Tiles** (`.asset-card`): picture, name, "Used on n pages" / "Not used", and a copy icon (Markdown link). Everything else, delete included, is in the
+  detail dialog, so nothing dangerous sits next to the copy button. PDFs show a "PDF" box; their Markdown is a normal link `[name](url)`.
+- **Header:** filter All / Not used (`assetFilter`) and an Upload button (`#assetFile`); files can also be dropped anywhere on the view
+  (one set of drag events on `#view`, active while `#assetsDrop` exists; `assetDragCount` keeps the highlight from flickering).
+- **Detail dialog** (`openAssetDialog()`, `.modal.asset-dlg`): title bar with name and close button (never on top of the picture), picture left,
+  right "Used on", details (dimensions, size, date) and actions (copy, open in new tab, delete set apart). Closes with ×, Esc or a click
+  outside; Tab stays inside. PDFs open this dialog too (before: a new tab). Below 760 px everything is stacked.
+- **Used on** (`assetUsage()` / `assetNamesIn()` in `server.js`): on every `GET /api/assets` all pages are searched for `/files/assets/<name>`
+  (Markdown images and links, `<...>` URLs, HTML `src`/`href`, `%XX` spellings, names with brackets). Nothing is stored, so it is always up to date, also after
+  renames. Each file has `usedIn: [{path, count}]`, plus `size` and `mtime`. An example inside a code block counts as a use too (better than a wrong "Not used").
+- A click on a page in "Used on" (`openAssetPage()`) opens it, scrolls to the file and frames it briefly. The back arrow returns to the Assets view (`NAV_ASSETS` in `navStack`).
+- **Delete:** confirm dialog, with its own text when no page uses the file (`assets.confirmDeleteUnused`), then `DELETE /api/asset?name=`. The server rejects
+  empty names, names with `/`, `\` or NUL, dot files and anything where `path.basename(name) !== name` (400), 404 when the file is missing. Deleted files only come back from a backup.
+- **Copy:** `navigator.clipboard` only in a secure context; on plain `http://<LAN-IP>:3100` the code falls back to a hidden `<textarea>` + `document.execCommand("copy")`.
+- Icons: `i-assets` (now a picture icon), `i-copy`, `i-upload`, `i-open`, `i-close`. Transparent pictures get a light checked background.
+- Tested with Playwright (2026-12-21): tiles, filter, copy, dialog (mouse, Esc, focus, tall picture, low window, phone width, light theme), usage list,
+  jump to the picture and back, delete with confirm, upload by button and by drop (exactly once). Usage search in `test/assets.js`.
 
 ### Name, logo and favicon (updated 2026-12-21)
 

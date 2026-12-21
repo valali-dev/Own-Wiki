@@ -116,6 +116,45 @@ async function search(q) {
   return results;
 }
 
+// ---------- Asset usage ----------
+// Which pages use which file in assets/? Finds every "/files/assets/<name>" in a page: Markdown images and links
+// (also <...> URLs), HTML src/href. Returns Map name -> [{ path, count }] for the given names.
+function assetNamesIn(text, names) {
+  const found = new Map(); // name -> count
+  const lookup = s => {
+    const plain = s.replace(/[?#].*$/, '');
+    for (const v of [s, plain]) {
+      if (names.has(v)) return v;
+      try { const d = decodeURIComponent(v); if (names.has(d)) return d; } catch { /* not a valid %XX spelling */ }
+    }
+    return null;
+  };
+  const rx = /(<?)\/?files\/assets\//g;
+  let hit;
+  while ((hit = rx.exec(text)) !== null) {
+    const rest = text.slice(rx.lastIndex, rx.lastIndex + 800);
+    // "<url with spaces>" ends at ">", everything else at white space, a quote or an angle bracket
+    let url = hit[1] ? rest.split(/[>\r\n]/, 1)[0] : rest.split(/[\s"'<>]/, 1)[0];
+    let name = lookup(url);
+    // The ")" of the Markdown link follows the URL, but a file name may contain ")" too: try the longest name first
+    while (!name && url.includes(')')) { url = url.slice(0, url.lastIndexOf(')')); name = lookup(url); }
+    if (name) found.set(name, (found.get(name) || 0) + 1);
+  }
+  return found;
+}
+async function assetUsage(names) {
+  const usage = new Map();
+  for await (const rel of walkMd(DATA_DIR)) {
+    const text = await fsp.readFile(path.join(DATA_DIR, rel), 'utf8').catch(() => '');
+    for (const [name, count] of assetNamesIn(text, names)) {
+      if (!usage.has(name)) usage.set(name, []);
+      usage.get(name).push({ path: rel, count });
+    }
+  }
+  for (const list of usage.values()) list.sort((a, b) => a.path.localeCompare(b.path, 'en'));
+  return usage;
+}
+
 // ---------- Pins ----------
 // Pinned pages/folders live in DATA_DIR/pins.json (NOT a dot file, so the backup includes it;
 // buildTree() and search only list folders and .md files, so it never shows up in the wiki).
@@ -357,12 +396,12 @@ async function handle(req, res) {
       const url = '/files/assets/' + encodeURIComponent(name);
       // PDFs are linked, not embedded: a normal markdown link instead of an image
       const markdown = name.toLowerCase().endsWith('.pdf') ? `[${name}](${url})` : `![${name}](${url})`;
-      files.push({
-        name,
-        url,
-        markdown,
-      });
+      const st = await fsp.stat(path.join(dir, name)).catch(() => null);
+      if (!st) continue; // deleted in the meantime
+      files.push({ name, url, markdown, size: st.size, mtime: Math.round(st.mtimeMs) });
     }
+    const usage = await assetUsage(new Set(files.map(f => f.name)));
+    for (const f of files) f.usedIn = usage.get(f.name) || []; // [{ path, count }]
     files.sort((a, b) => a.name.localeCompare(b.name, 'en'));
     return send(res, 200, { ok: true, files });
   }
