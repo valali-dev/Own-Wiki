@@ -205,6 +205,8 @@ const DEFAULT_TEXT = {
   "settings.editor": "Editor",
   "settings.showSpaces": "Show spaces and tabs in the editor",
   "settings.showSpacesHint": "Spaces as small dots and tabs as arrows, like in VS Code. Only in the editor, not in the page view.",
+  "settings.syncScroll": "Scroll editor and preview together",
+  "settings.syncScrollHint": "In “Markdown + Preview” the preview follows the editor and the editor follows the preview, section by section.",
   "toast.settingSaved": "Setting saved",
   // Toasts (short confirmations at the bottom right)
   "toast.close": "Close",
@@ -842,6 +844,27 @@ function md(src) {
   // If the library failed to load, show the text as-is instead of breaking the page.
   if (!mdParser) return `<pre>${esc(src)}</pre>`;
   return mdParser.parse(src);
+}
+// Same output as md(), but every top-level block (paragraph, heading, list, table, code, quote ...) gets
+// data-line="N": the 0-based line in the Markdown where it starts. Used by the editor preview for scroll sync.
+// Each block is parsed on its own (with the shared reference links), the attribute is added to its first tag.
+function mdWithLines(src) {
+  src = String(src).replace(/\r/g, "");
+  headingSlugCounts = new Map();
+  if (!mdParser) return `<pre>${esc(src)}</pre>`;
+  const tokens = mdParser.lexer(src);
+  let line = 0,
+    out = "";
+  for (const tok of tokens) {
+    if (tok.type !== "space") {
+      const one = [tok];
+      one.links = tokens.links;
+      const html = mdParser.parser(one);
+      out += html.replace(/^(\s*<[a-zA-Z][a-zA-Z0-9]*)/, `$1 data-line="${line}"`);
+    }
+    line += (tok.raw.match(/\n/g) || []).length;
+  }
+  return out;
 }
 // ---- end Markdown ----
 
@@ -1497,13 +1520,118 @@ function registerAssetDropEvents(area) {
   });
 }
 
+// ---- Editor preview with scroll sync (setting "syncScroll", on by default) ----
+// The preview is rendered by mdWithLines(), so each block knows its source line (data-line). Scrolling one side
+// maps the line at its top to the other side, interpolating between neighbouring blocks, so images and tables
+// (much taller in the preview than in the Markdown) do not break the sync. The side the user scrolls leads;
+// the programmatic scroll of the other side is ignored for a moment so the two never push each other around.
+// The textarea fallback (no CM6) only gets a proportional sync.
+let syncIgnoreEditorUntil = 0,
+  syncIgnorePreviewUntil = 0;
+const syncActive = () => settings.syncScroll && editing && !$("preview").hidden;
+function renderPreview(text) {
+  $("preview").innerHTML = mdWithLines(text === undefined ? editorValue() : text);
+  if (syncActive()) syncFromEditor(); // while typing, the preview stays where you write
+}
+// Anchors in the preview: [{ line, y }] sorted, plus the end of the document
+function previewAnchors() {
+  const pv = $("preview");
+  const base = pv.getBoundingClientRect().top - pv.scrollTop;
+  const list = [{ line: 0, y: 0 }];
+  for (const el of pv.querySelectorAll("[data-line]")) {
+    const line = Number(el.dataset.line);
+    const y = el.getBoundingClientRect().top - base;
+    if (line > list[list.length - 1].line) list.push({ line, y });
+  }
+  const totalLines = cmEditor ? cmEditor.view.state.doc.lines : editorValue().split("\n").length;
+  list.push({ line: Math.max(totalLines, list[list.length - 1].line + 1), y: Math.max(pv.scrollHeight, list[list.length - 1].y + 1) });
+  return list;
+}
+// The editor's top line as a fractional, 0-based line number, and the other way round
+function editorTopLine() {
+  const v = cmEditor.view;
+  // Line block heights start below the editor's top padding; scrollTop includes it
+  const pad = (v.documentPadding && v.documentPadding.top) || 0;
+  const top = v.scrollDOM.scrollTop - pad;
+  const blk = v.lineBlockAtHeight(Math.max(0, top));
+  const frac = blk.height ? Math.min(1, Math.max(0, (top - blk.top) / blk.height)) : 0;
+  return v.state.doc.lineAt(blk.from).number - 1 + frac;
+}
+function editorScrollToLine(line) {
+  const v = cmEditor.view;
+  const apply = () => {
+    const doc = v.state.doc;
+    const n = Math.min(doc.lines, Math.max(1, Math.floor(line) + 1));
+    const blk = v.lineBlockAt(doc.line(n).from);
+    const pad = (v.documentPadding && v.documentPadding.top) || 0;
+    syncIgnoreEditorUntil = Date.now() + 150;
+    v.scrollDOM.scrollTop = Math.ceil(pad + blk.top + blk.height * (line - Math.floor(line))); // ceil: never stop a fraction of a pixel above the line
+  };
+  apply();
+  // CM6 only estimates the height of lines it has not drawn yet and corrects them after the scroll:
+  // apply the same target again once those lines are measured (two frames later)
+  requestAnimationFrame(() => requestAnimationFrame(apply));
+}
+function syncFromEditor() {
+  if (!syncActive()) return;
+  const pv = $("preview");
+  if (!cmEditor) {
+    const ta = $("editor");
+    const r = ta.scrollTop / Math.max(1, ta.scrollHeight - ta.clientHeight);
+    syncIgnorePreviewUntil = Date.now() + 120;
+    pv.scrollTop = r * (pv.scrollHeight - pv.clientHeight);
+    return;
+  }
+  const line = editorTopLine();
+  const a = previewAnchors();
+  let i = 0;
+  while (i < a.length - 2 && a[i + 1].line <= line) i++;
+  const f = Math.min(1, Math.max(0, (line - a[i].line) / (a[i + 1].line - a[i].line)));
+  syncIgnorePreviewUntil = Date.now() + 120;
+  pv.scrollTop = a[i].y + f * (a[i + 1].y - a[i].y);
+}
+function syncFromPreview() {
+  if (!syncActive()) return;
+  const pv = $("preview");
+  if (!cmEditor) {
+    const ta = $("editor");
+    const r = pv.scrollTop / Math.max(1, pv.scrollHeight - pv.clientHeight);
+    syncIgnoreEditorUntil = Date.now() + 120;
+    ta.scrollTop = r * (ta.scrollHeight - ta.clientHeight);
+    return;
+  }
+  const y = pv.scrollTop;
+  const a = previewAnchors();
+  let i = 0;
+  while (i < a.length - 2 && a[i + 1].y <= y) i++;
+  const f = Math.min(1, Math.max(0, (y - a[i].y) / Math.max(1, a[i + 1].y - a[i].y)));
+  editorScrollToLine(a[i].line + f * (a[i + 1].line - a[i].line));
+}
+$("preview").addEventListener("scroll", () => {
+  if (Date.now() < syncIgnorePreviewUntil) return;
+  syncFromPreview();
+});
+$("editor").addEventListener("scroll", () => {
+  if (Date.now() < syncIgnoreEditorUntil) return;
+  syncFromEditor();
+});
+// CM6 scrolls inside its own .cm-scroller; the listener is added when the editor is created (see openEditor)
+function registerEditorScrollSync() {
+  if (!cmEditor) return;
+  cmEditor.view.scrollDOM.addEventListener("scroll", () => {
+    if (Date.now() < syncIgnoreEditorUntil) return;
+    syncFromEditor();
+  });
+}
+
 // ---- Settings (account menu → "Settings…"), stored per browser ----
-const SETTINGS_DEFAULT = { showSpaces: false };
+const SETTINGS_DEFAULT = { showSpaces: false, syncScroll: true };
 let settings = { ...SETTINGS_DEFAULT, ...(store.getJson("settings", {}) || {}) };
 function setSetting(key, value) {
   settings = { ...settings, [key]: value };
   store.setJson("settings", settings);
   if (key === "showSpaces" && cmEditor && cmEditor.setShowSpaces) cmEditor.setShowSpaces(value); // open editor follows at once
+  if (key === "syncScroll" && value) syncFromEditor();
   toast(t("toast.settingSaved"));
 }
 // Full width like the Themes view. One setting for now; new ones go into SETTINGS_DEFAULT and get a row here.
@@ -1517,7 +1645,8 @@ function showSettings() {
     title("page", t("settings.title")) +
       `<p class="muted">${esc(t("settings.intro"))}</p>` +
       `<h2 class="settings-group">${esc(t("settings.editor"))}</h2>` +
-      row("showSpaces", t("settings.showSpaces"), t("settings.showSpacesHint")),
+      row("showSpaces", t("settings.showSpaces"), t("settings.showSpacesHint")) +
+      row("syncScroll", t("settings.syncScroll"), t("settings.syncScrollHint")),
   );
   $("layout").classList.add("wide");
   chrome(t("settings.title"));
@@ -1963,7 +2092,7 @@ function setMode(m) {
   for (const b of document.querySelectorAll("#modeSwitch button"))
     b.classList.toggle("on", b.dataset.mode === m);
   $("preview").hidden = m !== "split";
-  if (m === "split") $("preview").innerHTML = md(editorValue());
+  if (m === "split") renderPreview();
 }
 for (const b of document.querySelectorAll("#modeSwitch button"))
   b.onclick = () => setMode(b.dataset.mode);
@@ -1989,7 +2118,7 @@ async function openEditor() {
     // pageContent must only change in save(), otherwise "Discard unsaved changes"
     // still shows the unsaved text. Keep dirty/status/preview updates only.
     if (!$("preview").hidden) {
-      $("preview").innerHTML = md(val);
+      renderPreview(val);
     }
   }, (name, view) => {
     if (name === "save") {
@@ -2014,6 +2143,8 @@ async function openEditor() {
 
   if (!cmActive) {
     useTextareaFallback();
+  } else {
+    registerEditorScrollSync();
   }
 
   setMode(store.get("editMode") === "split" ? "split" : "md");
@@ -2113,7 +2244,7 @@ $("editor").addEventListener("input", () => {
   if (!$("preview").hidden && !raf)
     raf = requestAnimationFrame(() => {
       raf = 0;
-      $("preview").innerHTML = md(editorValue());
+      renderPreview();
     });
 });
 

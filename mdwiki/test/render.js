@@ -161,5 +161,17 @@ t('image xss in alt', '![a" onerror="x](/files/assets/a.png)', ['alt="a\u0026quo
 // Table cell with pipe in alt - marked may not give unescaped alt
 t('image in table cell', '| ![a\\|300](/x.png) |\n|---|\n| cell |', ['alt="a"', 'width="300"'], []);
 
+// --- mdWithLines (editor preview with data-line for scroll sync): same HTML as md(), plus correct source lines
+const mdWithLines=new Function('marked','esc',block+';return mdWithLines;')(marked,esc);
+{
+  const doc='# Title\n\nFirst paragraph\nstill first\n\n## Sub\n\n- a\n- b\n\n| x | y |\n|---|---|\n| 1 | 2 |\n\n```\ncode\n```\n\n> quote\n\n[ref][r] and [[Missing]]\n\n[r]: http://example.com\n';
+  const plain=md(doc), lined=mdWithLines(doc);
+  ts('mdWithLines renders the same HTML as md() (without data-line)',()=>{ const a=lined.replace(/ data-line="\d+"/g,'').replace(/\s+/g,''), b=plain.replace(/\s+/g,''); if(a!==b) throw new Error('differs:\n'+a+'\n'+b); });
+  const lines=[...lined.matchAll(/<(\w+) data-line="(\d+)"/g)].map(m=>m[1]+':'+m[2]).join(' ');
+  ts('mdWithLines marks each block with its start line',()=>{ const want='h1:0 p:2 h2:5 ul:7 table:10 pre:14 blockquote:18 p:20'; if(lines!==want) throw new Error('got '+lines); });
+  ts('mdWithLines keeps reference links working',()=>{ if(!lined.includes('href="http://example.com"')) throw new Error('reference link lost'); });
+  ts('mdWithLines keeps the XSS protection',()=>{ const o=mdWithLines('<script>alert(1)</script>\n\n[x](javascript:alert(1))'); if(/<script|javascript:/i.test(o)) throw new Error(o); });
+}
+
 console.log(fail?`\n${fail} FAILED`:'\nall passed');
 process.exit(fail?1:0);

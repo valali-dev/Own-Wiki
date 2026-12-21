@@ -12,7 +12,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Page export (2026-12-16): ZIP with the page and its files, and PDF through the browser print dialog (see section 8).
 - Quick access (2026-12-20): pins (button next to the search bar), own "Last used" box below the shelves box on the home screen,
   quick search on **Alt+K**, back button in the empty area above the page box, far left next to the side panel (see section 14).
-- **Settings** (2026-12-21): account menu → "Settings…", stored per browser; first setting: visible spaces and tabs in the editor (section 18).
+- **Settings** (2026-12-21): account menu → "Settings…", stored per browser: visible spaces and tabs in the editor, scroll sync of editor and preview (section 18).
 - **Toasts** (2026-12-21): short confirmations at the bottom right for confirmed actions (saved, created, moved, deleted, pinned,
   copied, uploaded, exported, theme changes), see section 17.
 - **Theme system** (2026-12-21): themes are JSON files with colours and texts only; upload, install, uninstall and delete them in
@@ -38,7 +38,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 ### Test status (run on the theme system, Linux, 2026-12-21)
 | Test | Result |
 |---|---|
-| `node test/render.js` (renderer, XSS, wiki links, anchors, image sizes) | all passed |
+| `node test/render.js` (renderer, XSS, wiki links, anchors, image sizes, mdWithLines) | all passed |
 | `node test/assets.js` (assets API, logo and favicon files) | 30 passed, 0 failed |
 | `node test/zip.js` (ZIP writer) | 9 passed, 0 failed |
 | `node test/cm6-vendor.js` | not run this time (vendor files unchanged) |
@@ -46,7 +46,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 | `node test/smoke.js` (server API, security, export, page export incl. names with spaces, sessions) | 72 passed, 0 failed |
 | `node test/pins.js` (pins API, validation, rename/delete keep pins in step) | 19 passed, 0 failed |
 | `node test/themes.js` (themes API, validation, bundled Empire, reserved folder) | 35 passed, 0 failed |
-| `node test/texts.js` (text keys, theme colours, bundled themes, Dockerfile) | 11 passed, 0 failed |
+| `node test/texts.js` (text keys, theme colours, bundled themes, Dockerfile) | 14 passed, 0 failed |
 
 Browser test with Playwright/Chromium against a local server (2026-12-20): back button (with and without history), pin/unpin, pins menu
 and click, quick search (empty list = last used, typing, Enter, "No match", Esc), "Last used" box and click, rename keeps pin and last used,
@@ -96,7 +96,7 @@ mdwiki/server.js       backend (Node standard library only)
 mdwiki/lib/zip.js      ZIP writer used by GET /api/export-page
 mdwiki/public/         index.html, app.js, cm-editor.js, style.css, img/, vendor/ (marked, cm6)
 mdwiki/test/           render.js, assets.js, zip.js, cm6-vendor.js, app-lint.js, smoke.js, pins.js, themes.js, texts.js
-mdwiki/themes/         themes bundled with the app (empire.json), copied into data/themes/ on the first start
+mdwiki/themes/         themes bundled with the app (empire.json, elderwood.json), copied into data/themes/ on the first start
 mdwiki/tools/          fetch-cm6.mjs
 mdwiki/Dockerfile, docker-compose.yml, .env.example, .dockerignore
 temp-files/            scratch only, ignored by git: portable Node.js v22.14.0 and test logs
@@ -494,7 +494,7 @@ One JSON file, **only colours and texts** (no CSS, no JavaScript, no logo; wish 
 - `validateTheme()` checks everything above and returns readable error messages (shown to the user in a dialog).
 - `GET /api/themes` (all themes with `installed`), `POST /api/themes` (raw JSON body, max 256 KB; same name = replace),
   `PUT /api/themes/state {id, installed}`, `DELETE /api/themes?id=`. Names "Light" and "Dark" are refused (built-in).
-- **Bundled themes:** `mdwiki/themes/*.json` (today `empire.json`) are copied into `data/themes/` and installed **only on the first start**
+- **Bundled themes:** `mdwiki/themes/*.json` (today `empire.json` and `elderwood.json`) are copied into `data/themes/` and installed **only on the first start**
   (when `data/themes/` does not exist yet). A deleted bundled theme stays deleted. The `Dockerfile` copies `themes/` (checked by `test/texts.js`).
 
 ### Frontend (`app.js`, `index.html`, `style.css`)
@@ -515,6 +515,11 @@ One JSON file, **only colours and texts** (no CSS, no JavaScript, no logo; wish 
 - Since 2026-12-21 the Empire is a normal theme file (`mdwiki/themes/empire.json`) with its colours and texts. The boot sequence,
   the "FOR THE EMPIRE" search trigger, the Imperial logo in the top bar and the uppercase headings are gone (user's decision).
   Its look is kept through the extra colours `link`, `headLine`, `tableHead`, `tableHeadText`, `codeLine`.
+
+### Elderwood (added 2026-12-21)
+- A fantasy theme (`mdwiki/themes/elderwood.json`): dark umber background, parchment text, gold accent, forest green top bar with a gold line,
+  emerald / gold / amethyst / parchment for shelf / book / chapter / page. Fantasy texts (Library, Tome, Codex, Scroll, Inscribe, Seal, Banish ...).
+  As a bundled theme it is only installed automatically on a FIRST start; on an existing server it is uploaded in the Themes view.
 
 ### Tests
 - `node test/texts.js`: every used text key exists, defaults follow the theme rule, `BUILTIN_COLORS` match `style.css`,
@@ -546,8 +551,18 @@ One JSON file, **only colours and texts** (no CSS, no JavaScript, no logo; wish 
 - Account menu → "Settings…" (`#openSettings`) opens `showSettings()`: full width like the Themes view (`#layout.wide`).
 - Settings are stored **per browser** in `localStorage` (`settings`, an object); `SETTINGS_DEFAULT` holds the defaults.
   `setSetting(key, value)` saves, applies at once and shows the toast `toast.settingSaved`.
-- Today one setting: **`showSpaces`** "Show spaces and tabs in the editor" (off by default): spaces as small faint dots in the
+- **`syncScroll`** "Scroll editor and preview together" (**on** by default): in "Markdown + Preview" each side follows the other, see below.
+- **`showSpaces`** "Show spaces and tabs in the editor" (off by default): spaces as small faint dots in the
   vertical middle, tabs as arrows, like VS Code. Only in the CM6 editor, not in the page view; an open editor follows at once.
+- Scroll sync: the preview is rendered by `mdWithLines()` (in the Markdown block of `app.js`): same HTML as `md()`, but every top-level block gets
+  `data-line` = its 0-based start line (each block parsed on its own with the shared reference links; tested in `test/render.js`).
+  `renderPreview()` is the only place that fills `#preview`. `syncFromEditor()` / `syncFromPreview()` map the top line of one side to the other
+  through `previewAnchors()` (block positions plus the document end) and interpolate between neighbouring blocks, so tall images and tables stay in step.
+  The side that is scrolled leads; the programmatic scroll of the other side is ignored for ~120 ms (no ping-pong). `editorTopLine()` /
+  `editorScrollToLine()` take CM6's `documentPadding` into account, and the editor target is applied again two frames later because CM6
+  corrects the estimated heights of lines it has not drawn yet. While typing the preview follows the editor. Textarea fallback: proportional only.
 - Adding a setting: a key in `SETTINGS_DEFAULT`, a `row(...)` in `showSettings()`, texts in `DEFAULT_TEXT` (`settings.*`), and the code that uses it.
-- Tested with Playwright (2026-12-21): settings view, toggle stored and toast, dots and tab arrows in the editor, switching off while editing.
+- Tested with Playwright (2026-12-21): settings view, toggle stored and toast, dots and tab arrows in the editor, switching off while editing;
+  scroll sync with tall images and long tables (editor → preview and preview → editor land on the same heading, mouse wheel, typing,
+  no ping-pong, setting off stops it).
 

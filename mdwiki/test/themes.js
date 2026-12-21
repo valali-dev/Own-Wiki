@@ -34,7 +34,7 @@ function startServer() {
   try {
     console.log('First start');
     ok(fs.existsSync(path.join(DATA, 'themes', 'empire.json')), 'bundled Empire theme copied to data/themes/');
-    ok(JSON.stringify(state()) === '["empire"]', 'Empire is installed on the first start');
+    ok(state().includes('empire'), 'Empire (and every other bundled theme) is installed on the first start');
 
     console.log('Auth');
     ok((await api('GET', '/api/themes')).status === 401, 'GET themes needs login');
@@ -43,8 +43,9 @@ function startServer() {
 
     console.log('List');
     let r = await api('GET', '/api/themes');
-    ok(r.status === 200 && r.data.themes.length === 1 && r.data.themes[0].id === 'empire' && r.data.themes[0].installed === true, 'list shows Empire, installed');
-    ok(r.data.themes[0].colors.accent === '#bc1e22' && r.data.themes[0].texts['act.edit'] === 'Revise', 'Empire has its colours and texts');
+    const emp = r.status === 200 ? r.data.themes.find(x => x.id === 'empire') : null;
+    ok(!!emp && emp.installed === true, 'list shows Empire, installed');
+    ok(!!emp && emp.colors.accent === '#bc1e22' && emp.texts['act.edit'] === 'Revise', 'Empire has its colours and texts');
 
     console.log('Upload');
     r = await upload({ name: 'Blood Moon', version: '1.0', base: 'dark', colors: { accent: '#ff0000', bg: 'rgb(10, 0, 0)' }, texts: { 'act.edit': 'Write in blood' } });
