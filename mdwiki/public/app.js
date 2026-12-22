@@ -80,6 +80,7 @@ const DEFAULT_TEXT = {
   "nav.search": "Search",
   "acct.title": "Account",
   "acct.themes": "Manage themes…",
+  "acct.trash": "Trash…",
   "acct.settings": "Settings…",
   "acct.downloadBackup": "Download backup",
   "acct.logout": "Log out",
@@ -119,6 +120,7 @@ const DEFAULT_TEXT = {
   "act.rename": "Rename / Move",
   "act.pin": "Pin",
   "act.unpin": "Unpin",
+  "act.history": "Versions",
   "act.exportMd": "Export Markdown (ZIP)",
   "act.exportPdf": "Export PDF",
   "act.delete": "Delete",
@@ -160,7 +162,7 @@ const DEFAULT_TEXT = {
   "dialog.ok": "OK",
   "dialog.cancel": "Cancel",
   "dialog.delete": "Delete",
-  "confirm.delete": "Really delete: {path}{folderSuffix}?",
+  "confirm.delete": "Move to the trash: {path}{folderSuffix}?",
   "confirm.deleteFolderSuffix": " (including everything inside)",
   "confirm.discard": "Discard unsaved changes?",
   "prompt.newPage": "Name of the new page (in {ctx}):",
@@ -176,7 +178,7 @@ const DEFAULT_TEXT = {
   "assets.title": "Assets",
   "assets.copy": "Copy Markdown link",
   "assets.delete": "Delete",
-  "assets.confirmDelete": "Delete {name}? Pages that use it will show a broken image. This cannot be undone.",
+  "assets.confirmDelete": "Delete {name}? Pages that use it will show a broken image until you restore it from the trash.",
   "assets.copied": "Markdown link copied",
   "task.changed": "This page was changed somewhere else in the meantime. It has been reloaded, please tick the box again.",
   "fold.open": "Expand section",
@@ -184,7 +186,7 @@ const DEFAULT_TEXT = {
   "code.copy": "Copy code",
   "code.copied": "Code copied",
   "assets.copyFailed": "Copying to clipboard failed",
-  "assets.confirmDeleteUnused": "Delete {name}? No page uses it. This cannot be undone.",
+  "assets.confirmDeleteUnused": "Delete {name}? No page uses it. You can restore it from the trash.",
   "assets.empty": "No assets yet. Drop images here.",
   "assets.upload": "Upload",
   "assets.dropHint": "Drop images or PDFs anywhere here to upload them.",
@@ -254,6 +256,32 @@ const DEFAULT_TEXT = {
   "key.edit": "Edit the open page",
   "key.closeEditor": "Close the editor",
   "key.back": "Back (arrow at the top left)",
+  // Versions of a page
+  "history.title": "Versions of {name}",
+  "history.intro": "Every time you save, the text before it is kept here. Restoring an old version keeps the current one as well.",
+  "history.none": "No older versions yet. The first one appears after the next change.",
+  "history.current": "Current version",
+  "history.toPage": "Back to the page",
+  "history.changes": "Changes",
+  "history.text": "Full text",
+  "history.legend": "Red: only in this version. Green: only in the current page.",
+  "history.unchanged": "{n} unchanged lines",
+  "history.same": "This version has the same text as the current page.",
+  "history.restore": "Restore this version",
+  "history.confirm": "Replace the page with the version from {time}? The current text is kept as a version.",
+  // Trash
+  "trash.title": "Trash",
+  "trash.intro": "Deleted pages, folders and files stay here for {n} days, then they are removed for good.",
+  "trash.empty": "The trash is empty.",
+  "trash.deletedAt": "Deleted {time}",
+  "trash.dayLeft": "1 day left",
+  "trash.daysLeft": "{n} days left",
+  "trash.file": "File",
+  "trash.restore": "Restore",
+  "trash.remove": "Delete forever",
+  "trash.emptyAll": "Empty trash",
+  "trash.confirmRemove": "Delete {path} forever? This cannot be undone.",
+  "trash.confirmEmpty": "Delete everything in the trash forever? This cannot be undone.",
   // Toasts (short confirmations at the bottom right)
   "toast.close": "Close",
   "toast.saved": "Saved “{name}”",
@@ -264,6 +292,10 @@ const DEFAULT_TEXT = {
   "toast.pinned": "Pinned “{name}”",
   "toast.unpinned": "Unpinned “{name}”",
   "toast.uploaded": "Uploaded {name}",
+  "toast.restored": "Restored to {path}",
+  "toast.versionRestored": "Version from {time} restored",
+  "toast.trashRemoved": "Deleted {path} forever",
+  "toast.trashEmptied": "Trash emptied",
   "toast.assetDeleted": "Deleted {name}",
   "toast.exported": "Downloaded {file}",
   "toast.backup": "Backup downloaded",
@@ -1537,7 +1569,7 @@ function tickInPage(nr, box) {
     try {
       // Changed on another device since this page was opened? Then never write over it.
       const now = await api("GET", "/api/page?path=" + encodeURIComponent(path));
-      if (now.content === before) await api("PUT", "/api/page", { path, content: after });
+      if (now.content === before) await api("PUT", "/api/page", { path, content: after, auto: true });
       else message = t("task.changed");
     } catch (err) {
       message = err.message;
@@ -2237,6 +2269,215 @@ $("openSettings").onclick = async () => {
   if (await leaveEditor()) showSettings();
 };
 
+// ---- Versions of a page (Actions → "Versions") ----
+// Left the saved versions, right what is different from the current page, or the whole old text. Restoring is a normal
+// save of the old text, so the server keeps the current one as a version too.
+const timeText = (ms) => new Date(ms).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+let versionTime = 0, // selected version
+  versionMode = "changes", // "changes" | "text"
+  versionText = "";
+async function showHistory(path) {
+  const n = index.get(path);
+  if (!n || n.type !== "page") return;
+  await taskQueue; // ticked checkboxes first
+  let d;
+  try {
+    d = await api("GET", "/api/history?path=" + encodeURIComponent(path));
+    pageContent = (await api("GET", "/api/page?path=" + encodeURIComponent(path))).content;
+  } catch (e) {
+    return uiAlert(e.message);
+  }
+  currentRender = () => showHistory(path);
+  sel = path;
+  if (!d.versions.some((v) => v.time === versionTime)) versionTime = d.versions.length ? d.versions[0].time : 0;
+  const row = (v, current) =>
+    `<button class="ver-item${!current && v.time === versionTime ? " on" : ""}"${current ? " disabled" : ` data-version="${v.time}"`}>` +
+    `<span>${esc(timeText(v.time))}</span><span class="muted">${esc(current ? t("history.current") : fileSizeText(v.size))}</span></button>`;
+  setView(
+    title("page", tf("history.title", { name: n.name })) +
+      `<p class="muted">${esc(t(d.versions.length ? "history.intro" : "history.none"))}</p>` +
+      `<div class="ver-tools"><button data-ver="page">${svgIcon("i-back")}<span>${esc(t("history.toPage"))}</span></button>` +
+      (d.versions.length
+        ? `<div class="seg"><button data-ver="changes">${esc(t("history.changes"))}</button><button data-ver="text">${esc(t("history.text"))}</button></div>` +
+          `<button data-ver="restore" class="primary">${esc(t("history.restore"))}</button>`
+        : "") +
+      `</div>` +
+      (d.versions.length ? `<div class="ver"><div class="ver-list">${row(d.current, true)}${d.versions.map((v) => row(v)).join("")}</div><div id="verBody"></div></div>` : ""),
+  );
+  $("layout").classList.add("wide");
+  chrome(t("act.history"));
+  if (versionTime) await showVersion(path, versionTime);
+}
+async function showVersion(path, time) {
+  versionTime = time;
+  let text;
+  try {
+    text = (await api("GET", `/api/history/version?path=${encodeURIComponent(path)}&time=${time}`)).content;
+  } catch (e) {
+    return uiAlert(e.message);
+  }
+  if (versionTime !== time || !$("verBody")) return; // another one was clicked in the meantime
+  versionText = text;
+  for (const b of $("view").querySelectorAll("[data-version]")) b.classList.toggle("on", Number(b.dataset.version) === time);
+  renderVersion();
+}
+function renderVersion() {
+  for (const b of $("view").querySelectorAll(".ver-tools .seg button")) b.classList.toggle("on", b.dataset.ver === versionMode);
+  if (versionMode === "text") {
+    $("verBody").innerHTML = `<div class="md-body ver-text">${md(versionText)}</div>`;
+    return;
+  }
+  const parts = diffLines(versionText, pageContent);
+  if (!parts.some((x) => x.type !== " ")) {
+    $("verBody").innerHTML = `<p class="muted">${esc(t("history.same"))}</p>`;
+    return;
+  }
+  // Unchanged lines: only 3 around each change, the rest as "n unchanged lines"
+  const near = new Set();
+  parts.forEach((x, i) => {
+    if (x.type !== " ") for (let k = i - 3; k <= i + 3; k++) near.add(k);
+  });
+  let html = "",
+    hidden = 0;
+  const flush = () => {
+    if (hidden) html += `<div class="diff-gap">${esc(tf("history.unchanged", { n: hidden }))}</div>`;
+    hidden = 0;
+  };
+  parts.forEach((x, i) => {
+    if (!near.has(i)) return hidden++;
+    flush();
+    const cls = x.type === "-" ? "del" : x.type === "+" ? "add" : "same";
+    html += `<div class="diff-line ${cls}"><span class="diff-mark">${x.type === "-" ? "−" : x.type}</span><span>${esc(x.text) || " "}</span></div>`;
+  });
+  flush();
+  $("verBody").innerHTML = `<p class="muted ver-legend">${esc(t("history.legend"))}</p><div class="diff">${html}</div>`;
+}
+// Line by line difference: [{ type: " " | "-" | "+", text }], "-" = only in a, "+" = only in b
+function diffLines(a, b) {
+  const A = a.split(/\r?\n/),
+    B = b.split(/\r?\n/);
+  let s = 0,
+    e = 0;
+  while (s < A.length && s < B.length && A[s] === B[s]) s++;
+  while (e < A.length - s && e < B.length - s && A[A.length - 1 - e] === B[B.length - 1 - e]) e++;
+  const x = A.slice(s, A.length - e),
+    y = B.slice(s, B.length - e);
+  const out = A.slice(0, s).map((text) => ({ type: " ", text }));
+  let i = 0,
+    j = 0;
+  // Longest common subsequence; two huge different texts are shown as "all old, all new" instead of freezing the browser
+  if (x.length * y.length <= 4e6) {
+    const w = y.length + 1;
+    const len = new Uint32Array((x.length + 1) * w);
+    for (let p = x.length - 1; p >= 0; p--)
+      for (let q = y.length - 1; q >= 0; q--) len[p * w + q] = x[p] === y[q] ? len[(p + 1) * w + q + 1] + 1 : Math.max(len[(p + 1) * w + q], len[p * w + q + 1]);
+    while (i < x.length && j < y.length) {
+      if (x[i] === y[j]) out.push({ type: " ", text: x[i++] }), j++;
+      else if (len[(i + 1) * w + j] >= len[i * w + j + 1]) out.push({ type: "-", text: x[i++] });
+      else out.push({ type: "+", text: y[j++] });
+    }
+  }
+  while (i < x.length) out.push({ type: "-", text: x[i++] });
+  while (j < y.length) out.push({ type: "+", text: y[j++] });
+  return out.concat(A.slice(A.length - e).map((text) => ({ type: " ", text })));
+}
+$("history").onclick = () => {
+  versionTime = 0; // always start with the newest version and its changes
+  versionMode = "changes";
+  showHistory(sel);
+};
+$("view").addEventListener("click", async (e) => {
+  const item = e.target.closest("[data-version]");
+  if (item) return showVersion(sel, Number(item.dataset.version));
+  const b = e.target.closest("[data-ver]");
+  if (!b) return;
+  if (b.dataset.ver === "page") return go(sel);
+  if (b.dataset.ver !== "restore") {
+    versionMode = b.dataset.ver;
+    return renderVersion();
+  }
+  const path = sel,
+    content = versionText,
+    time = timeText(versionTime);
+  if (!(await uiConfirm(tf("history.confirm", { time })))) return;
+  try {
+    await api("PUT", "/api/page", { path, content });
+    toast(tf("toast.versionRestored", { time }));
+    await go(path);
+  } catch (err) {
+    uiAlert(err.message);
+  }
+});
+
+// ---- Trash (account menu → "Trash…") ----
+async function showTrash() {
+  let d;
+  try {
+    d = await api("GET", "/api/trash");
+  } catch (e) {
+    return uiAlert(e.message);
+  }
+  currentRender = showTrash;
+  sel = "";
+  const kindOf = (x) => (x.type === "folder" ? ["shelf", "book", "chapter"][Math.min(x.path.split("/").length, 3) - 1] : x.type === "page" ? "page" : "file");
+  const row = (x) => {
+    const kind = kindOf(x);
+    const parts = x.path.split("/");
+    const name = parts.pop().replace(x.type === "page" ? /\.md$/i : /$^/, "");
+    const bits = [
+      ...(x.type === "folder" ? [tf(x.pages === 1 ? "count.page" : "count.pages", { n: x.pages })] : []),
+      tf("trash.deletedAt", { time: timeText(x.deletedAt) }),
+      x.daysLeft === 1 ? t("trash.dayLeft") : tf("trash.daysLeft", { n: x.daysLeft }),
+    ];
+    return (
+      `<div class="trash-item t-${kind}">${kind === "file" ? svgIcon("i-assets") : ico(kind)}` +
+      `<div class="trash-info"><div class="trash-name">${esc(name)} <span class="muted">${esc(kind === "file" ? t("trash.file") : levelName(kind))}${parts.length ? " · " + esc(parts.join(" › ")) : ""}</span></div>` +
+      `<div class="muted trash-meta">${esc(bits.join(" · "))}</div></div>` +
+      `<div class="trash-btns"><button data-trash-restore="${esc(x.id)}">${esc(t("trash.restore"))}</button>` +
+      `<button class="danger" data-trash-remove="${esc(x.id)}" data-name="${esc(x.path)}">${esc(t("trash.remove"))}</button></div></div>`
+    );
+  };
+  setView(
+    `<h1 class="vh">${svgIcon("i-trash")}<span>${esc(t("trash.title"))}</span></h1>` +
+      `<p class="muted">${esc(tf("trash.intro", { n: d.days }))}</p>` +
+      (d.items.length
+        ? `<div class="trash-list">${d.items.map(row).join("")}</div><button id="trashEmpty" class="danger">${esc(t("trash.emptyAll"))}</button>`
+        : `<p class="muted">${esc(t("trash.empty"))}</p>`),
+  );
+  $("layout").classList.add("wide");
+  chrome(t("trash.title"));
+}
+$("openTrash").onclick = async () => {
+  $("acctMenu").hidden = true;
+  if (await leaveEditor()) showTrash();
+};
+$("view").addEventListener("click", async (e) => {
+  if (currentRender !== showTrash) return;
+  const back = e.target.closest("[data-trash-restore]");
+  const gone = e.target.closest("[data-trash-remove]");
+  const all = e.target.closest("#trashEmpty");
+  if (!back && !gone && !all) return;
+  if (gone && !(await uiConfirm(tf("trash.confirmRemove", { path: gone.dataset.name }), { danger: true }))) return;
+  if (all && !(await uiConfirm(t("trash.confirmEmpty"), { danger: true }))) return;
+  try {
+    if (back) {
+      const r = await api("POST", "/api/trash/restore", { id: back.dataset.trashRestore });
+      toast(tf("toast.restored", { path: r.path }));
+      await loadPins();
+      await refresh();
+    } else if (gone) {
+      await api("DELETE", "/api/trash?id=" + encodeURIComponent(gone.dataset.trashRemove));
+      toast(tf("toast.trashRemoved", { path: gone.dataset.name }));
+    } else {
+      await api("DELETE", "/api/trash?all=1");
+      toast(t("toast.trashEmptied"));
+    }
+  } catch (err) {
+    await uiAlert(err.message);
+  }
+  if (currentRender === showTrash) showTrash();
+});
+
 // ---- Themes view (account menu → "Manage themes…") ----
 // Full width (no side panels). Upload a theme file by drop or file picker, install/uninstall, use, delete,
 // and download a template with every colour and text.
@@ -2508,6 +2749,7 @@ function renderActions() {
     d = ctx ? ctx.depth : 0;
   const canEdit = !!(n && n.type === "page") && !editing;
   $("edit").disabled = !canEdit;
+  $("history").disabled = !canEdit;
   $("exportMd").disabled = !canEdit;
   $("exportPdf").disabled = !canEdit;
   $("rename").disabled = $("delete").disabled = !n;
@@ -2683,6 +2925,7 @@ async function openEditor() {
   if (!n || n.type !== "page") return;
   await taskQueue; // ticked checkboxes must be saved first, the editor starts with that text
   if (editing || sel !== n.path) return;
+  $("layout").classList.remove("wide"); // the edit shortcut also works in the Versions view
   previewFolds = {};
   editing = true;
   dirty = false;
@@ -2738,7 +2981,7 @@ async function save(opts = {}) {
   }
   setStatus(t("status.saving"));
   try {
-    await api("PUT", "/api/page", { path: sel, content: editorValue() });
+    await api("PUT", "/api/page", { path: sel, content: editorValue(), auto: isAutosave });
     pageContent = editorValue();
     dirty = false;
     const time = new Date().toLocaleTimeString();

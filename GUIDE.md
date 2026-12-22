@@ -3,7 +3,7 @@
 This document is for anyone who continues building the project (including a new Claude session or Cline).
 The core wiki is finished and runs on the home server. Section 1 is the up-to-date picture; the rest is reference.
 
-## 1. Current state (updated 2026-12-20)
+## 1. Current state (updated 2026-12-22)
 
 ### What exists
 - Core wiki: login, shelves/books/chapters/pages, CodeMirror 6 editor with live preview, search, `[[page links]]`,
@@ -21,6 +21,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - **Settings** (2026-12-21): account menu → "Settings…", stored per browser: visible spaces and tabs in the editor, scroll sync of editor and preview (section 18).
 - **Toasts** (2026-12-21): short confirmations at the bottom right for confirmed actions (saved, created, moved, deleted, pinned,
   copied, uploaded, exported, theme changes), see section 17.
+- **Trash and versions** (2026-12-22): deleted pages, folders and assets go to a trash for 30 days, older texts of every page can be compared and restored, see section 21.
 - **Advanced themes** (2026-12-22): a theme file may have a `style` block (patterns, borders, ornaments, fonts, icons, effects), see section 16 "Advanced themes".
 - **Theme system** (2026-12-21): themes are JSON files, simple ones with colours and texts only; upload, install, uninstall and delete them in
   the Themes view (account menu → "Manage themes…"); every visible text is in `DEFAULT_TEXT` and can be changed by a theme.
@@ -40,7 +41,10 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 
 ### Planned (not built yet)
 - Optional: drag-and-drop move in the tree (moving already works through the rename/move dialog), footnotes, math (KaTeX),
-  Mermaid diagrams, HTTPS via `tailscale serve` (then `COOKIE_SECURE=true`), version history (make `data/` a Git repo).
+  HTTPS via `tailscale serve` (then `COOKIE_SECURE=true`).
+- Agreed packages (2026-12-22), built and tested one after the other: A trash and versions (done, section 21); B syntax highlighting and callouts
+  (`> [!WARNING]`); C backlinks, links updated on rename, `[[` suggestions, tags; D drag-and-drop in the tree; E Mermaid diagrams (local file, only
+  loaded on pages with a diagram); F graph view of the `[[links]]`.
 
 ### Test status (run on the theme system, Linux, 2026-12-21)
 | Test | Result |
@@ -52,6 +56,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 | `node test/app-lint.js` | OK |
 | `node test/smoke.js` (server API, security, export, page export incl. names with spaces, sessions) | 72 passed, 0 failed |
 | `node test/pins.js` (pins API, validation, rename/delete keep pins in step) | 19 passed, 0 failed |
+| `node test/history.js` (versions, trash, restore, backup content, diffLines) | 41 passed, 0 failed |
 | `node test/themes.js` (themes API, validation incl. advanced themes, bundled Empire, reserved folder) | 53 passed, 0 failed |
 | `node test/texts.js` (text keys, theme colours, bundled themes, advanced theme CSS and fonts, Dockerfile) | 19 passed, 0 failed |
 
@@ -92,7 +97,7 @@ Access only on the home network and via Tailscale, so no HTTPS of its own is nee
 - **Shelf/Book/Chapter come from folder depth**, not from extra files or a database.
 - **Square design and own dialogs** (see section 5): no `border-radius`, no `prompt`/`confirm`/`alert`.
 - **Mobile layout is read-only on purpose (checked by the user).** Editing is only meant for the desktop layout. Do not 'fix' this.
-- **Autosave stays off by default** (no version history; an accidental deletion would be saved after 3 seconds).
+- **Autosave stays off by default** (decided before there were versions; since section 21 an accidental deletion can be undone).
 - **The server has no npm dependencies** (no `package.json`). New server code uses only the Node standard library.
 
 ## 3. Where things live
@@ -101,8 +106,9 @@ Access only on the home network and via Tailscale, so no HTTPS of its own is nee
 GUIDE.md, README.md    only in the repo root, there is no copy in mdwiki/ (do not create one)
 mdwiki/server.js       backend (Node standard library only)
 mdwiki/lib/zip.js      ZIP writer used by GET /api/export-page
+mdwiki/lib/history.js  versions of pages and trash (section 21)
 mdwiki/public/         index.html, app.js, theme-style.js, cm-editor.js, style.css, img/, fonts/, vendor/ (marked, cm6)
-mdwiki/test/           render.js, assets.js, zip.js, cm6-vendor.js, app-lint.js, smoke.js, pins.js, themes.js, texts.js
+mdwiki/test/           render.js, assets.js, zip.js, cm6-vendor.js, app-lint.js, smoke.js, pins.js, history.js, themes.js, texts.js
 mdwiki/themes/         themes bundled with the app (empire.json, elderwood.json), copied into data/themes/ on the first start
 mdwiki/tools/          fetch-cm6.mjs
 mdwiki/Dockerfile, docker-compose.yml, .env.example, .dockerignore
@@ -383,15 +389,20 @@ The console prints `mdwiki running on port ...`; open that address in the browse
 | GET | `/api/session` | checks whether logged in |
 | GET | `/api/tree` | Tree of folders and pages |
 | GET | `/api/page?path=A/B.md` | Read page |
-| PUT | `/api/page` | `{path, content}` save/create |
+| PUT | `/api/page` | `{path, content, auto?}` save/create; `auto: true` = autosave or ticked checkbox (keeps fewer versions) |
 | POST | `/api/folder` | `{path}` create folder |
 | POST | `/api/rename` | `{from, to}` rename/move |
-| DELETE | `/api/item?path=` | Delete page or folder |
+| DELETE | `/api/item?path=` | Move page or folder to the trash |
+| GET | `/api/history?path=` | `{current: {time, size}, versions: [{time, size}]}`, newest first |
+| GET | `/api/history/version?path=&time=` | `{content}` of one version |
+| GET | `/api/trash` | `{days, items: [{id, path, type, pages, deletedAt, daysLeft}]}` |
+| POST | `/api/trash/restore` | `{id}` → `{path}` (may be a free name like `Page (restored).md`) |
+| DELETE | `/api/trash?id=` or `?all=1` | Delete one entry or everything for good |
 | GET | `/api/assets` | List files in `data/assets/` with ready-made Markdown |
-| DELETE | `/api/asset?name=` | Delete one uploaded asset from `data/assets/` (plain file name only; 400 on bad names, 404 if missing) |
+| DELETE | `/api/asset?name=` | Move one uploaded asset from `data/assets/` to the trash (plain file name only; 400 on bad names, 404 if missing) |
 | GET | `/api/search?q=` | Full-text search |
 | POST | `/api/upload?name=x.png` | Upload image or PDF (raw data in the body) |
-| GET | `/api/export` | Backup: data folder as `.tar.gz` (without `.sessions.json`) |
+| GET | `/api/export` | Backup: data folder as `.tar.gz` (with `.history/` and `.trash/`, without `.sessions.json`) |
 | GET | `/api/export-page?path=` | Export one page as a `.zip` (the page plus the `/files/` files it uses) |
 | GET | `/api/pins` | `{pins: [paths]}` (empty list if `data/pins.json` is missing) |
 | PUT | `/api/pins` | `{pins: [paths]}` replace the pin list (validated, see section 14) |
@@ -697,3 +708,33 @@ One JSON file. A **simple theme** has only colours and texts, an **advanced them
 - `#content` and the panels have fixed grid places (`grid-area`); a new full-width layout must set `#content` to `1 / 1` like `.wide` does.
 - Tested with Playwright (2026-12-21): dragging, limits, closing and opening, reload, double-click, keys, tree height, small window, editor,
   widths 1000 / 700 / 390 px, Settings view, print. NOT yet tested by hand on the server.
+
+## 21. Trash and versions (added 2026-12-22)
+
+All server logic is in `lib/history.js`; the data are plain files in two dot folders (never in the tree or search, refused by `safePath()`):
+
+```
+data/.history/<page path>/<time>.md        older texts, <time> = when that text was written (ms)
+data/.trash/<id>/meta.json, item, history  one deleted page, folder or asset with the versions of its pages
+```
+
+### Versions
+- `PUT /api/page` calls `keepVersion()` BEFORE writing: the text on the disk becomes a version if it differs and is not empty. A problem there is only
+  logged and never stops the save.
+- Normal saves always keep a version. With `auto: true` (autosave, ticked checkbox) at most one per 5 minutes (`AUTO_GAP_MS`), except when more than half
+  of the text disappears. At most 100 versions per page (`MAX_VERSIONS`), the oldest are dropped.
+- Versions follow rename and move (also of folders) and go into the trash and back with their page.
+- UI: Actions → "Versions" (`showHistory()`): list on the left, "Changes" (line diff against the current page, `diffLines()`) or "Full text" on the right.
+  "Restore this version" is a normal save of the old text, so the replaced text is kept as well.
+
+### Trash
+- Deleting a page, folder or asset moves it (`toTrash()`). Entries older than 30 days (`TRASH_DAYS`) are removed at the server start, every 12 hours and
+  when the trash is opened. Themes are NOT covered (deleting a theme is final).
+- Restore never overwrites: if the old place is taken, the entry gets a free name (`Page (restored).md`). Missing folders are created, pins come back.
+- UI: account menu → "Trash…" (`showTrash()`).
+- Both folders are in the backup, so a deleted file stays in backups for up to 30 days longer.
+- Changes made directly in the files (not through the wiki) create no versions.
+
+### Tests
+- `node test/history.js`; Playwright (2026-12-22): empty state, checkbox and editor changes, diff, full text, restore, edit shortcut from the view, delete dialog,
+  trash with page/folder/asset, restore, delete forever, empty, phone width, Elderwood theme. NOT yet tested on the home server.

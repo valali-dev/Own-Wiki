@@ -74,6 +74,12 @@ const dec = s => { try { return decodeURIComponent(s); } catch { throw httpErr(4
 function httpErr(status, msg) { const e = new Error(msg); e.status = status; return e; }
 const requireMd = rel => { if (!/\.md$/i.test(rel)) throw httpErr(400, 'Pages must end in .md'); };
 
+// ---------- Version history and trash ----------
+const history = require('./lib/history.js')(DATA_DIR);
+const purgeTrash = () => history.purge().catch(e => console.error('Could not clean the trash:', e.message));
+purgeTrash();
+setInterval(purgeTrash, 12 * 3600 * 1000).unref();
+
 // ---------- Files ----------
 async function buildTree(dir, rel = '') {
   const entries = await fsp.readdir(dir, { withFileTypes: true });
@@ -420,7 +426,7 @@ async function handle(req, res) {
     if (abs !== assetsDir && !abs.startsWith(assetsDir + path.sep)) return send(res, 400, { error: 'Invalid asset name' });
     const st = await fsp.stat(abs).catch(() => null);
     if (!st || !st.isFile()) return send(res, 404, { error: 'Asset not found' });
-    await fsp.unlink(abs);
+    await history.toTrash('assets/' + name, abs);
     return send(res, 200, { ok: true });
   }
 
@@ -470,14 +476,40 @@ async function handle(req, res) {
     return send(res, 200, { path: rel, content: text });
   }
   if (p === '/api/page' && m === 'PUT') {
-    const { path: rel, content } = await readJson(req); requireMd(rel);
+    // auto: true = autosave or a ticked checkbox (keeps fewer versions, see lib/history.js)
+    const { path: rel, content, auto } = await readJson(req); requireMd(rel);
     if (isReservedTop(rel)) throw httpErr(400, '"themes" is reserved for the app');
     if (typeof content !== 'string') throw httpErr(400, 'content is missing');
     const abs = safePath(rel);
     await fsp.mkdir(path.dirname(abs), { recursive: true });
+    // A problem with the history must never stop a save
+    await history.keepVersion(rel, abs, content, auto === true).catch(e => console.error('Could not keep the old version:', e.message));
     const tmp = abs + '.tmp-' + process.pid;           // write atomically so nothing is left half-written
     await fsp.writeFile(tmp, content, 'utf8');
     await fsp.rename(tmp, abs);
+    return send(res, 200, { ok: true });
+  }
+  // Older versions of a page: the list (newest first) or the text of one (time = its number)
+  if (p === '/api/history' && m === 'GET') {
+    const rel = url.searchParams.get('path') || ''; requireMd(rel);
+    const st = await fsp.stat(safePath(rel)).catch(() => { throw httpErr(404, 'Page not found'); });
+    return send(res, 200, { current: { time: Math.round(st.mtimeMs), size: st.size }, versions: await history.listVersions(rel) });
+  }
+  if (p === '/api/history/version' && m === 'GET') {
+    const rel = url.searchParams.get('path') || ''; requireMd(rel); safePath(rel);
+    return send(res, 200, { content: await history.readVersion(rel, url.searchParams.get('time') || '') });
+  }
+  // Trash: list, restore one entry, delete one (?id=) or all (?all=1) for good
+  if (p === '/api/trash' && m === 'GET') return send(res, 200, { days: history.TRASH_DAYS, items: await history.listTrash() });
+  if (p === '/api/trash/restore' && m === 'POST') {
+    const { id } = await readJson(req);
+    const back = await history.restore(id, safePath);
+    if (back.pins.length) await writePins([...new Set([...(await readPins()), ...back.pins])].slice(0, MAX_PINS)).catch(e => console.error('Could not update pins:', e.message));
+    return send(res, 200, { ok: true, path: back.path });
+  }
+  if (p === '/api/trash' && m === 'DELETE') {
+    if (url.searchParams.get('all') === '1') await history.empty();
+    else await history.remove(url.searchParams.get('id') || '');
     return send(res, 200, { ok: true });
   }
   if (p === '/api/folder' && m === 'POST') {
@@ -494,6 +526,7 @@ async function handle(req, res) {
     if (fs.existsSync(b)) throw httpErr(409, 'Target already exists');
     await fsp.mkdir(path.dirname(b), { recursive: true });
     await fsp.rename(a, b);
+    await history.renameHistory(from, to).catch(e => console.error('Could not move the versions:', e.message));
     await renamePins(from, to).catch(e => console.error('Could not update pins:', e.message));
     return send(res, 200, { ok: true });
   }
@@ -502,7 +535,8 @@ async function handle(req, res) {
     if (isReservedTop(rel)) throw httpErr(400, '"themes" is reserved for the app');
     const abs = safePath(rel);
     if (abs === DATA_DIR) throw httpErr(400, 'Invalid');
-    await fsp.rm(abs, { recursive: true, force: true });
+    const inside = normRel(rel);
+    await history.toTrash(rel, abs, (await readPins()).filter(x => x === inside || x.startsWith(inside + '/')));
     await deletePins(rel).catch(e => console.error('Could not update pins:', e.message));
     return send(res, 200, { ok: true });
   }
@@ -529,9 +563,9 @@ async function handle(req, res) {
     if (/\.md$/i.test(rel)) throw httpErr(403, 'Forbidden');
     return serveFile(res, safePath(rel));
   }
-  // Backup: the whole data folder (pages + images, no session file) as a .tar.gz download
+  // Backup: the whole data folder (pages, images, versions and trash, no session file) as a .tar.gz download
   if (p === '/api/export' && m === 'GET') {
-    const entries = (await fsp.readdir(DATA_DIR)).filter(n => !n.startsWith('.'));
+    const entries = (await fsp.readdir(DATA_DIR)).filter(n => !n.startsWith('.') || n === '.history' || n === '.trash');
     if (!entries.length) throw httpErr(404, 'Nothing to export yet');
     const day = new Date().toISOString().slice(0, 10);
     const tar = spawn('tar', ['czf', '-', '-C', DATA_DIR, ...entries], { stdio: ['ignore', 'pipe', 'inherit'] });
