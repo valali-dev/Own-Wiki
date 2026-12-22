@@ -50,6 +50,10 @@ const langs = ['bash', 'sh', 'yaml', 'yml', 'json', 'js', 'ts', 'python', 'java'
 ok(langs.length === 0, 'all expected languages are there' + (langs.length ? ': missing ' + langs.join(', ') : ''));
 ok(!/<img/.test(hljs.highlight('echo "<img src=x>"', { language: 'bash' }).value), 'highlighted code is escaped');
 
+console.log('Diagrams (vendor/mermaid.min.js)');
+const mm = fs.readFileSync(path.join(root, 'public', 'vendor', 'mermaid.min.js'), 'utf8');
+ok(!/<script[^>]+src=|import\(\s*["']https?:/.test(mm) && !/fetch\(\s*["'`]https?:/.test(mm), 'mermaid loads nothing from the internet');
+
 console.log('Bundled themes');
 const dir = path.join(root, 'themes');
 const files = fs.readdirSync(dir).filter(f => f.endsWith('.json'));

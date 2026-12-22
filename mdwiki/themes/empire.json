@@ -85,7 +85,7 @@
     "prompt.newFolder.root": "Name the new {what}:",
     "prompt.newPage": "Name the new dossier (in {ctx}):",
     "prompt.newPage.root": "Name the new dossier:",
-    "prompt.rename": "New designation (reassign):",
+    "prompt.renameTo": "New designation:",
     "pw.placeholder": "Imperial access code",
     "qs.nothing": "No records found.",
     "qs.placeholder": "Locate dossier…",

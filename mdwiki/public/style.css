@@ -274,6 +274,24 @@ body:has(.asset-back) #toasts { z-index: 110; } /* "link copied" must be visible
 .code-copy:hover, .code-copy:focus-visible { color: var(--fg); border-color: var(--line); }
 .code-copy svg { width: 16px; height: 16px; }
 .md-body blockquote { margin: 1em 0; padding: 2px 14px; border-left: 4px solid var(--accent); color: var(--muted); }
+/* Diagrams (```mermaid) */
+.diagram { position: relative; margin: 1.2em 0; }
+.diagram-pic, .diagram-print { overflow-x: auto; text-align: center; line-height: 1.5; }
+/* Undo the icon size that every svg gets at the top of this file (also for the element Mermaid measures in, #dwikidiagramid) */
+.diagram-pic svg, .diagram-print svg, .diagram-large svg, #dwikidiagramid svg { width: auto; height: auto; }
+.diagram-pic > svg, .diagram-print > svg { width: 100%; } /* Mermaid adds the real width as max-width */
+.diagram-zoom svg { width: 16px; height: 16px; }
+.diagram-print { display: none; }
+.diagram-pic.old { opacity: .35; }
+.diagram-zoom { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; color: var(--muted); opacity: 0; }
+.diagram:hover .diagram-zoom, .diagram-zoom:focus-visible { opacity: 1; }
+@media (hover: none) { .diagram-zoom { opacity: 1; } }
+.diagram-error { border: 1px solid var(--danger); border-left-width: 4px; padding: 10px 14px; }
+.diagram-error pre { margin: 8px 0 0; white-space: pre-wrap; }
+.modal.diagram-dlg { width: auto; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); padding: 40px 20px 20px; position: relative; background-image: none !important; }
+.diagram-large { overflow: auto; line-height: 1.5; }
+.diagram-large svg { display: block; }
+.diagram-x { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; background: transparent; }
 /* Callouts (> [!WARNING] ...), colour per kind from the theme */
 .callout { --n: var(--n-note); margin: 1em 0; padding: 10px 16px 12px; border-left: 4px solid var(--n); background: color-mix(in srgb, var(--n) 10%, transparent); }
 .callout-tip { --n: var(--n-tip); } .callout-important { --n: var(--n-important); }
@@ -598,7 +616,9 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; }
   .md-body img,
   .md-body pre,
   .md-body table tr,
-  .md-body blockquote, .callout { break-inside: avoid; }
+  .md-body blockquote, .callout, .diagram { break-inside: avoid; }
+  .diagram-pic, .diagram-zoom { display: none !important; }
+  .diagram-print { display: block; }
   .md-body h1, .md-body h2, .md-body h3 { break-after: avoid; }
   .md-body img { max-width: 100%; }
   .md-body table { border-collapse: collapse; }

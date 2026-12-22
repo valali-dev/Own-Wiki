@@ -122,7 +122,7 @@ const DEFAULT_TEXT = {
   "act.edit": "Edit",
   "act.newPage": "New page",
   "act.newFolder": "New {kind}",
-  "act.rename": "Rename / Move",
+  "act.rename": "Rename",
   "act.pin": "Pin",
   "act.unpin": "Unpin",
   "act.history": "Versions",
@@ -176,7 +176,7 @@ const DEFAULT_TEXT = {
   "prompt.newPage.root": "Name of the new page:",
   "prompt.newFolder": "Name of the new {what} (in {ctx}):",
   "prompt.newFolder.root": "Name of the new {what}:",
-  "prompt.rename": "New path (rename or move):",
+  "prompt.renameTo": "New name:",
   // Quick search
   "qs.placeholder": "Jump to a page…",
   "qs.nothing": "No match",
@@ -269,6 +269,12 @@ const DEFAULT_TEXT = {
   "callout.important": "Important",
   "callout.warning": "Warning",
   "callout.caution": "Caution",
+  // Diagrams (```mermaid)
+  "diagram.loading": "Drawing the diagram…",
+  "diagram.error": "This diagram cannot be drawn:",
+  "diagram.missing": "The diagram library could not be loaded.",
+  "diagram.enlarge": "Enlarge",
+  "diagram.close": "Close",
   // Versions of a page
   "history.title": "Versions of {name}",
   "history.intro": "Every time you save, the text before it is kept here. Restoring an old version keeps the current one as well.",
@@ -1236,6 +1242,7 @@ function applyTheme(id, opts = {}) {
   if (!$("app").hidden) {
     chrome(currentListLabel);
     if (!editing && currentRender) currentRender();
+    if (editing && !$("preview").hidden) renderPreview(); // the colours of diagrams are fixed when they are drawn
   }
 }
 const currentThemeId = () => store.get("theme") || "dark";
@@ -1489,6 +1496,7 @@ function renderPageView() {
   $("backBtn").title = backText;
   $("backBtn").setAttribute("aria-label", backText);
   $("viewBar").hidden = false;
+  drawDiagrams($("view"));
   addCodeCopyButtons($("view"));
   highlightCode($("view"));
   enableTasks($("view"));
@@ -1525,6 +1533,190 @@ function highlightCode(root) {
     if (!hljs.getLanguage(lang) || text.length > 100000) continue;
     c.innerHTML = hljs.highlight(text, { language: lang, ignoreIllegals: true }).value; // hljs escapes the text
   }
+}
+// ---- Diagrams: ```mermaid ----
+// Mermaid (public/vendor/mermaid.min.js, 5.8 MB) is only loaded when a page has a diagram. It draws an SVG with fixed colours, so
+// every diagram is drawn twice: in the colours of the theme for the screen and in black on white for print (.diagram-print).
+// securityLevel "strict": HTML in labels is cleaned and links with javascript: are removed by Mermaid.
+const DIAGRAM_ID = "wikidiagramid"; // placeholder in the cached SVG; every copy on the page gets its own id
+const diagramCache = new Map(); // colours + text → SVG
+let mermaidLoading = null,
+  diagramQueue = Promise.resolve(), // Mermaid has one global configuration: draw one after the other
+  diagramNr = 0;
+function loadMermaid() {
+  mermaidLoading =
+    mermaidLoading ||
+    new Promise((done, failed) => {
+      const s = document.createElement("script");
+      s.src = "vendor/mermaid.min.js";
+      s.onload = () => done(window.mermaid);
+      s.onerror = () => {
+        mermaidLoading = null; // try again next time
+        failed(new Error(t("diagram.missing")));
+      };
+      document.head.appendChild(s);
+    });
+  return mermaidLoading;
+}
+// CSS colour (any spelling, also with alpha) → [r, g, b] as seen on the background "under"
+const colorCanvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+function rgbOf(color, under) {
+  colorCanvas.fillStyle = under;
+  colorCanvas.fillRect(0, 0, 1, 1);
+  colorCanvas.fillStyle = color;
+  colorCanvas.fillRect(0, 0, 1, 1);
+  return [...colorCanvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+}
+const hexOf = (c) => "#" + c.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("");
+function diagramConfig(print) {
+  const css = getComputedStyle(document.documentElement);
+  const light = { fg: "#000000", panel: "#ffffff", bg: "#ffffff", accent: "#1d4ed8", muted: "#555555", line: "#999999", danger: "#cc0000" };
+  const names = { fg: "--fg", panel: "--panel", bg: "--bg", accent: "--accent", muted: "--muted", line: "--line", danger: "--danger" };
+  const raw = (k) => (print ? light[k] : css.getPropertyValue(names[k]).trim());
+  const panel = rgbOf(raw("panel"), "#ffffff");
+  const c = {};
+  for (const k of Object.keys(names)) c[k] = rgbOf(raw(k), hexOf(panel));
+  const mix = (a, b, share) => hexOf(a.map((x, i) => x * share + b[i] * (1 - share)));
+  const [fg, bg, accent, muted, line] = ["fg", "bg", "accent", "muted", "line"].map((k) => hexOf(c[k]));
+  const base = hexOf(panel);
+  const node = mix(c.accent, panel, 0.16);
+  // Several colours (pie, mind map, timeline ...): the level and callout colours, softened so the text stays readable on them
+  const many = ["--c-book", "--c-page", "--c-chapter", "--c-shelf", "--n-warning", "--n-caution", "--n-note", "--n-important"].map((v, i) => {
+    const own = print ? ["#2563eb", "#16a34a", "#c026d3", "#0d9488", "#b45309", "#dc2626", "#0369a1", "#7e22ce"][i] : css.getPropertyValue(v).trim();
+    return mix(rgbOf(own, base), panel, 0.38);
+  });
+  const vars = {
+    darkMode: panel[0] * 0.3 + panel[1] * 0.59 + panel[2] * 0.11 < 128,
+    background: base, fontFamily: getComputedStyle(document.body).fontFamily, fontSize: "15px",
+    primaryColor: node, primaryTextColor: fg, primaryBorderColor: accent, mainBkg: node, nodeBorder: accent, nodeTextColor: fg,
+    secondaryColor: mix(c.muted, panel, 0.22), secondaryTextColor: fg, secondaryBorderColor: muted,
+    tertiaryColor: mix(c.fg, panel, 0.06), tertiaryTextColor: fg, tertiaryBorderColor: line,
+    textColor: fg, titleColor: fg, lineColor: muted, defaultLinkColor: muted, edgeLabelBackground: base,
+    clusterBkg: mix(c.fg, panel, 0.05), clusterBorder: muted,
+    noteBkgColor: many[4], noteTextColor: fg, noteBorderColor: muted,
+    actorBkg: node, actorBorder: accent, actorTextColor: fg, actorLineColor: muted, signalColor: fg, signalTextColor: fg,
+    labelBoxBkgColor: node, labelBoxBorderColor: accent, labelTextColor: fg, loopTextColor: fg, activationBkgColor: mix(c.accent, panel, 0.35), activationBorderColor: accent,
+    sectionBkgColor: mix(c.fg, panel, 0.07), altSectionBkgColor: base, sectionBkgColor2: mix(c.fg, panel, 0.07), gridColor: line, todayLineColor: hexOf(c.danger),
+    taskBkgColor: mix(c.accent, panel, 0.35), taskBorderColor: accent, taskTextColor: fg, taskTextLightColor: fg, taskTextDarkColor: fg, taskTextOutsideColor: fg,
+    activeTaskBkgColor: mix(c.accent, panel, 0.5), activeTaskBorderColor: accent, doneTaskBkgColor: mix(c.muted, panel, 0.35), doneTaskBorderColor: muted,
+    critBkgColor: mix(c.danger, panel, 0.38), critBorderColor: hexOf(c.danger),
+    pieTitleTextColor: fg, pieSectionTextColor: fg, pieLegendTextColor: fg, pieStrokeColor: base, pieOuterStrokeColor: line, pieOpacity: "1",
+    errorBkgColor: base, errorTextColor: fg, attributeBackgroundColorOdd: base, attributeBackgroundColorEven: mix(c.fg, panel, 0.05),
+  };
+  many.forEach((x, i) => {
+    vars["pie" + (i + 1)] = x;
+    vars["cScale" + i] = x;
+    vars["cScaleLabel" + i] = fg;
+    vars["git" + i] = x;
+    vars["gitBranchLabel" + i] = fg;
+    vars["fillType" + i] = x;
+  });
+  return { startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true, theme: "base", look: "classic", layout: "dagre", fontFamily: vars.fontFamily, themeVariables: vars };
+}
+// One drawing (from the cache if possible); throws with Mermaid's message when the text has a mistake
+async function diagramSvg(text, print) {
+  const config = diagramConfig(print);
+  const key = JSON.stringify(config) + text;
+  if (!diagramCache.has(key)) {
+    const m = await loadMermaid();
+    // The boxes are measured with the font, so it must be there first
+    await document.fonts.load("15px " + config.fontFamily).catch(() => {});
+    m.initialize(config);
+    const { svg } = await m.render(DIAGRAM_ID, text);
+    diagramCache.set(key, svg);
+    if (diagramCache.size > 60) diagramCache.delete(diagramCache.keys().next().value);
+  }
+  return diagramCache.get(key);
+}
+const ownDiagram = (svg) => svg.split(DIAGRAM_ID).join("diagram" + ++diagramNr);
+// live = editor preview: wait for a pause in typing and keep the last drawing until the new one is ready
+function drawDiagrams(root, live) {
+  const run = (root.diagramRun = (root.diagramRun || 0) + 1);
+  const last = root.diagramLast || [];
+  root.diagramLast = [];
+  const jobs = [...root.querySelectorAll("pre > code.language-mermaid")].map((code, i) => {
+    const box = document.createElement("div");
+    box.className = "diagram";
+    if (code.parentElement.dataset.line) box.dataset.line = code.parentElement.dataset.line; // scroll sync
+    code.parentElement.replaceWith(box);
+    if (live && last[i]) box.append(last[i]);
+    else box.innerHTML = `<p class="muted">${esc(t("diagram.loading"))}</p>`;
+    if (live) root.diagramLast[i] = last[i];
+    return { box, i, text: code.textContent };
+  });
+  if (!jobs.length) return;
+  clearTimeout(root.diagramTimer);
+  const start = () => {
+    for (const { box, i, text } of jobs)
+      diagramQueue = diagramQueue.then(async () => {
+        if (root.diagramRun !== run) return; // drawn again in the meantime
+        try {
+          const screen = await diagramSvg(text, false);
+          if (root.diagramRun !== run) return;
+          const pic = document.createElement("div");
+          pic.className = "diagram-pic";
+          pic.innerHTML = ownDiagram(screen);
+          const label = esc(t("diagram.enlarge"));
+          box.innerHTML = `<button type="button" class="diagram-zoom" title="${label}" aria-label="${label}">${svgIcon("i-enlarge")}</button>`;
+          box.prepend(pic);
+          if (live) root.diagramLast[i] = pic;
+          else {
+            const paper = document.createElement("div");
+            paper.className = "diagram-print";
+            paper.innerHTML = ownDiagram(await diagramSvg(text, true));
+            box.append(paper);
+          }
+        } catch (e) {
+          if (root.diagramRun !== run) return;
+          const old = live && last[i] ? last[i] : null; // while typing the last good drawing stays, faded
+          box.innerHTML = `<div class="diagram-error"><strong>${esc(t("diagram.error"))}</strong><pre>${esc((e && e.message) || e)}</pre>${old ? "" : `<pre><code>${esc(text)}</code></pre>`}</div>`;
+          if (old) {
+            old.classList.add("old");
+            box.append(old);
+          }
+        }
+      });
+  };
+  if (live) root.diagramTimer = setTimeout(start, 250);
+  else start();
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".diagram-zoom");
+  if (b) enlargeDiagram(b.parentElement.querySelector(".diagram-pic svg"));
+});
+// The drawing as large as the window allows. Closes with ×, Esc or a click outside.
+function enlargeDiagram(svg) {
+  const back = document.createElement("div");
+  back.className = "modal-back diagram-back";
+  const label = esc(t("diagram.close"));
+  back.innerHTML = `<div class="modal diagram-dlg" role="dialog" aria-modal="true"><button type="button" class="diagram-x" title="${label}" aria-label="${label}">${svgIcon("i-close")}</button><div class="diagram-large"></div></div>`;
+  const big = document.createElement("div");
+  big.innerHTML = svg.outerHTML.split(svg.id).join("diagram" + ++diagramNr);
+  const el = big.firstElementChild;
+  const box = svg.viewBox.baseVal;
+  const scale = Math.min((innerWidth - 90) / box.width, (innerHeight - 110) / box.height, 4);
+  el.removeAttribute("style");
+  el.style.width = Math.round(box.width * scale) + "px";
+  el.style.height = Math.round(box.height * scale) + "px";
+  back.querySelector(".diagram-large").append(el);
+  const focused = document.activeElement;
+  const close = () => {
+    document.removeEventListener("keydown", onKey, true);
+    back.remove();
+    if (focused && focused.focus) focused.focus();
+  };
+  const onKey = (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+  };
+  back.onclick = (e) => {
+    if (e.target === back || e.target.closest(".diagram-x")) close();
+  };
+  document.addEventListener("keydown", onKey, true);
+  document.body.appendChild(back);
+  back.querySelector(".diagram-x").focus();
 }
 // ---- Copy button on code blocks (page view and editor preview) ----
 // The button sits in a wrapper around the <pre>, so it stays in place when long lines are scrolled sideways.
@@ -2278,6 +2470,7 @@ let syncIgnoreEditorUntil = 0,
 const syncActive = () => settings.syncScroll && editing && !$("preview").hidden;
 function renderPreview(text) {
   $("preview").innerHTML = mdWithLines(text === undefined ? editorValue() : text);
+  drawDiagrams($("preview"), true);
   addCodeCopyButtons($("preview"));
   highlightCode($("preview"));
   enableTasks($("preview"));
@@ -2537,6 +2730,7 @@ function renderVersion() {
   for (const b of $("view").querySelectorAll(".ver-tools .seg button")) b.classList.toggle("on", b.dataset.ver === versionMode);
   if (versionMode === "text") {
     $("verBody").innerHTML = `<div class="md-body ver-text">${md(versionText)}</div>`;
+    drawDiagrams($("verBody"));
     addCodeCopyButtons($("verBody"));
     highlightCode($("verBody"));
     return;
@@ -3201,9 +3395,13 @@ $("newFolder").onclick = async () => {
 $("rename").onclick = async () => {
   const n = index.get(sel);
   if (!n) return;
-  let to = await uiPrompt(t("prompt.rename"), n.path);
-  if (!to || to === n.path) return;
+  let to = await uiPrompt(t("prompt.renameTo"), n.name);
+  to = (to || "").trim();
+  if (!to) return;
   if (n.type === "page" && !/\.md$/i.test(to)) to += ".md";
+  // Only the name; moving is done by drag and drop. A "/" cannot be in a name, so such an input is a whole path (from the top level).
+  if (!to.includes("/")) to = (n.parent ? n.parent + "/" : "") + to;
+  if (to === n.path) return;
   await moveItem(n.path, to);
 };
 // Rename or move (dialog, drag and drop, undo). The server takes pins, versions and [[links]] along.

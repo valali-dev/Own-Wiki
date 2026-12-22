@@ -21,6 +21,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - **Settings** (2026-12-21): account menu → "Settings…", stored per browser: visible spaces and tabs in the editor, scroll sync of editor and preview (section 18).
 - **Toasts** (2026-12-21): short confirmations at the bottom right for confirmed actions (saved, created, moved, deleted, pinned,
   copied, uploaded, exported, theme changes), see section 17.
+- **Diagrams** with Mermaid (```` ```mermaid ````) (2026-12-22), see section 24.
 - **Move by drag and drop** with undo (2026-12-22): tree, cards and breadcrumbs, see section 23.
 - **Tags, backlinks, link suggestions** (2026-12-22): `tags: a, b` in the first line, "Linked from" in the side panel, `[[links]]` follow a rename, see section 22.
 - **Syntax highlighting and callouts** (`> [!WARNING]`) (2026-12-22), see section 7.
@@ -46,8 +47,8 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Optional: footnotes, math (KaTeX),
   HTTPS via `tailscale serve` (then `COOKIE_SECURE=true`).
 - Agreed packages (2026-12-22), built and tested one after the other: A trash and versions (done, section 21); B syntax highlighting and callouts
-  (done, section 7); C backlinks, links updated on rename, `[[` suggestions, tags (done, section 22); D drag-and-drop in the tree (done, section 23); E Mermaid diagrams (local file, only
-  loaded on pages with a diagram); F graph view of the `[[links]]`.
+  (done, section 7); C backlinks, links updated on rename, `[[` suggestions, tags (done, section 22); D drag-and-drop in the tree (done, section 23); E Mermaid diagrams (done,
+  section 24); F graph view of the `[[links]]`.
 
 ### Test status (run on the theme system, Linux, 2026-12-21)
 | Test | Result |
@@ -62,7 +63,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 | `node test/links.js` (tags, links, same rules as the browser, rename) | 28 passed, 0 failed |
 | `node test/history.js` (versions, trash, restore, backup content, diffLines) | 41 passed, 0 failed |
 | `node test/themes.js` (themes API, validation incl. advanced themes, bundled Empire, reserved folder) | 53 passed, 0 failed |
-| `node test/texts.js` (text keys, theme colours, bundled themes, advanced theme CSS and fonts, highlight.js languages, Dockerfile) | 22 passed, 0 failed |
+| `node test/texts.js` (text keys, theme colours, bundled themes, advanced theme CSS and fonts, highlight.js languages, Mermaid offline, Dockerfile) | 23 passed, 0 failed |
 
 Browser test with Playwright/Chromium against a local server (2026-12-20): back button (with and without history), pin/unpin, pins menu
 and click, quick search (empty list = last used, typing, Enter, "No match", Esc), "Last used" box and click, rename keeps pin and last used,
@@ -111,7 +112,7 @@ GUIDE.md, README.md    only in the repo root, there is no copy in mdwiki/ (do no
 mdwiki/server.js       backend (Node standard library only)
 mdwiki/lib/zip.js      ZIP writer used by GET /api/export-page
 mdwiki/lib/history.js  versions of pages and trash (section 21)
-mdwiki/public/         index.html, app.js, theme-style.js, wiki-meta.js, cm-editor.js, style.css, img/, fonts/, vendor/ (marked, highlight.js, cm6)
+mdwiki/public/         index.html, app.js, theme-style.js, wiki-meta.js, cm-editor.js, style.css, img/, fonts/, vendor/ (marked, highlight.js, mermaid, cm6)
 mdwiki/test/           render.js, assets.js, zip.js, cm6-vendor.js, app-lint.js, smoke.js, pins.js, history.js, links.js, themes.js, texts.js
 mdwiki/themes/         themes bundled with the app (empire.json, elderwood.json), copied into data/themes/ on the first start
 mdwiki/tools/          fetch-cm6.mjs
@@ -808,3 +809,22 @@ data/.trash/<id>/meta.json, item, history  one deleted page, folder or asset wit
 - Server: a folder cannot be moved into itself (400), a missing source gives 404; before, both could leave empty folders behind.
 - Tested with Playwright (2026-12-22) with real mouse drags: all targets, other shelf, closed folder, name conflict, Esc, unsaved text, undo. NOT yet on the home server
   and not in Firefox.
+
+## 24. Diagrams with Mermaid (added 2026-12-22)
+
+- A code block with the language `mermaid` is drawn as a diagram in the page view, the editor preview and "Versions" → "Page". All kinds of Mermaid work
+  (flowchart, sequence, pie, mind map, Gantt, state, ER, timeline ...); syntax: https://mermaid.js.org
+- `public/vendor/mermaid.min.js` = Mermaid **12.4.1** from npm (5.8 MB, MIT, `mermaid.LICENSE`). It is loaded only when a page has a diagram and loads nothing from the
+  internet. 13.0.0 was the newest version but only six days old and rewritten, so 12 was chosen on purpose. To update: replace the file and look at all kinds
+  of diagrams in a dark, a light and an advanced theme.
+- Static files now have an `ETag` (`serveFile()`), so the browser asks each time but downloads a file only when it changed.
+- `drawDiagrams(root, live)` in `app.js` replaces the code block. Colours come from the theme (`diagramConfig()`), a theme needs no extra settings. An SVG has fixed
+  colours, so every diagram is drawn a second time in light colours for print / PDF (`.diagram-print`), and `applyTheme()` draws again.
+- Preview: drawn 250 ms after the last key; with a mistake the message is shown and the last good drawing stays, faded. Page view: message plus the text.
+- Button "Enlarge" (top right on hover) shows the drawing as large as the window (`enlargeDiagram()`).
+- Security: `securityLevel: "strict"` (HTML in labels is cleaned, no scripts, no `javascript:` links).
+- Trap: `style.css` gives every `svg` the icon size of 18 px. The rules at `.diagram-pic svg` undo that, also for `#dwikidiagramid`, the element Mermaid measures in.
+- **Rename** (same day, wish of the user): the button and the dialog only rename (`act.rename`, `prompt.renameTo`, only the name is shown); moving is drag and drop.
+  An input with `/` is still taken as a whole path from the top level.
+- Tested with Playwright (2026-12-22): seven kinds in four themes, real size, print, mistakes, scripts in labels, preview while typing, enlarge, rename. NOT yet
+  tested on the home server and not in Firefox.

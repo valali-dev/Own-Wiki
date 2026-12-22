@@ -380,12 +380,17 @@ function send(res, status, body, headers = {}) {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.pdf': 'application/pdf' };
 
-async function serveFile(res, abs) {
+async function serveFile(res, abs, req) {
   const st = await fsp.stat(abs).catch(() => null);
   if (!st || !st.isFile()) return send(res, 404, 'Not found');
   const ext = path.extname(abs).toLowerCase();
   const headers = { 'Content-Type': MIME[ext] || 'application/octet-stream' };
   if (ext === '.svg') headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'"; // no script in SVG
+  // The browser keeps a copy and asks each time if it is still current: big files (mermaid, fonts) are loaded only once
+  const etag = `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`;
+  headers.ETag = etag;
+  headers['Cache-Control'] = 'no-cache';
+  if (req && req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
   res.writeHead(200, { 'X-Content-Type-Options': 'nosniff', ...headers });
   fs.createReadStream(abs).pipe(res);
 }
@@ -422,7 +427,7 @@ async function handle(req, res) {
     const name = p === '/' ? 'index.html' : dec(p.slice(1));
     const abs = path.resolve(PUBLIC_DIR, name);
     if (!abs.startsWith(PUBLIC_DIR + path.sep)) return send(res, 400, 'Invalid');
-    return serveFile(res, abs);
+    return serveFile(res, abs, req);
   }
 
   // From here on, logged-in users only
@@ -611,7 +616,7 @@ async function handle(req, res) {
   if (p.startsWith('/files/') && m === 'GET') {
     const rel = dec(p.slice('/files/'.length));
     if (/\.md$/i.test(rel)) throw httpErr(403, 'Forbidden');
-    return serveFile(res, safePath(rel));
+    return serveFile(res, safePath(rel), req);
   }
   // Backup: the whole data folder (pages, images, versions and trash, no session file) as a .tar.gz download
   if (p === '/api/export' && m === 'GET') {

@@ -37,6 +37,7 @@ t('html block','<div onclick="x()">hi</div>\n\ntext',['&lt;div'],['<div']);
 t('iframe','<iframe src="//evil"></iframe>',['&lt;iframe'],['<iframe']);
 t('code keeps html','```\n<script>x</script>\n```',['&lt;script&gt;'],['<script']);
 // --- features
+t('mermaid block stays escaped text for drawDiagrams()','```mermaid\ngraph LR\nA[<img src=x>] --> B\n```',['<pre><code class="language-mermaid">','&lt;img'],['<img']);
 t('tags line is hidden','tags: homelab, docker\n# Title\ntext',['<h1','<p>text</p>'],['tags:','homelab']);
 t('tags line below the title is hidden','# Title\ntags: homelab\ntext',['<h1','<p>text</p>'],['tags:','homelab']);
 t('tags: in the text stays','a\n\ntags: b',['tags: b']);
