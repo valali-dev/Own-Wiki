@@ -153,7 +153,7 @@ temp-files/            scratch only, ignored by git: portable Node.js v22.14.0 a
   If you change `md()`: run `node test/render.js` and keep the "escape first" rule.
 - The current page is kept in the URL hash (`#Technik/Homelab/Docker.md`), so reloading returns to it. A `hashchange` listener calls `go()`
   (unless the page is already shown), so browser back/forward work.
-- Themes: built-in dark (default) and light plus uploaded theme files, chosen in the account menu and remembered per browser (section 16).
+- Themes: built-in dark (default) and light plus uploaded theme files, chosen in the account menu (a line separates them from the entries below) and remembered per browser (section 16).
   **Every new UI text goes into `DEFAULT_TEXT` (English) and is used with `t("key")` / `tf("key", {vars})`, never as a plain string.**
   `node test/texts.js` fails if a key is used but missing in `DEFAULT_TEXT`.
 - Collapsible tree (`collapsedFolders` in `localStorage`, `toggleCollapsed()`, `ensurePathExpanded(path)`). `ensurePathExpanded()` is called in
