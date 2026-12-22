@@ -116,6 +116,7 @@
     divider: list("line", ...Object.keys(DIVIDERS)),
     quote: list("line", "framed", "marks"),
     codeBlock: list("plain", "framed", "terminal"),
+    callout: list("filled", "framed", "line"),
     icons: list("default", ...Object.keys(ICONS)),
     effect: { kind: "effect", keys: { type: list("none", ...EFFECTS), color, amount: num(0.2, 3) } },
   };
@@ -196,7 +197,7 @@
     // Corners (the global square rule in style.css is !important, so these are too)
     const radius = { rounded: [6, 10], round: [14, 20] }[style.corners];
     if (radius) {
-      const small = ["button", "input:not([type=checkbox])", ".card", ".asset-card", ".theme-card", ".toast", ".node", ".toc-item", ".md-body pre", ".md-body code", ".md-body img", ".md-body blockquote", ".seg", ".pin-item", ".recent-item", ".qs-item", ".theme-badge", "#acctMenu", "#pinsMenu"];
+      const small = ["button", "input:not([type=checkbox])", ".card", ".asset-card", ".theme-card", ".toast", ".node", ".toc-item", ".md-body pre", ".md-body code", ".md-body img", ".md-body blockquote", ".callout", ".seg", ".pin-item", ".recent-item", ".qs-item", ".theme-badge", "#acctMenu", "#pinsMenu"];
       rule(sel(...small), `border-radius:${radius[0]}px!important`);
       rule(sel(...BOXES), `border-radius:${radius[1]}px!important`);
       rule(sel(".seg button", ".md-body pre code"), "border-radius:0!important");
@@ -248,6 +249,8 @@
       rule(sel(".md-body blockquote"), "position:relative;border-left:0;padding:4px 20px 4px 52px;font-style:italic");
       rule(sel(".md-body blockquote::before"), 'content:"\\201C";position:absolute;left:8px;top:-2px;font:normal 72px/1 Georgia,serif;color:var(--accent)');
     }
+    if (style.callout === "framed") rule(sel(".callout"), "border:1px solid var(--n);border-left-width:4px;background:none");
+    if (style.callout === "line") rule(sel(".callout"), "background:none");
     if (style.codeBlock === "framed" || style.codeBlock === "terminal") rule(sel(".md-body .code-copy"), "box-shadow:6px 0 0 var(--code)"); // keeps the frame on the right visible
     if (style.codeBlock === "framed") rule(sel(".md-body pre"), "border:1px solid var(--accent)");
     if (style.codeBlock === "terminal") {
@@ -369,7 +372,7 @@
     background: { pattern: "stars", color: "#4c8dff", opacity: 0.18, size: 160, gradient: ["#0f1218", "#141a2b"], angle: 180, vignette: 0.35 },
     header: { pattern: "diagonal", color: "#ffffff", opacity: 0.07, size: 16 },
     panels: "veil", corners: "rounded", border: "double", borderColor: "#4c8dff", ornament: "flourish", ornamentColor: "#4c8dff", shadow: "soft",
-    headingFont: "engraved", textFont: "sans", dropCap: true, divider: "diamond", quote: "framed", codeBlock: "terminal", icons: "fantasy",
+    headingFont: "engraved", textFont: "sans", dropCap: true, divider: "diamond", quote: "framed", codeBlock: "terminal", callout: "framed", icons: "fantasy",
     effect: { type: "stars", color: "#ffffff", amount: 1 },
   };
   return { SCHEMA, PATTERNS, ORNAMENTS, DIVIDERS, ICONS, FONTS, EFFECTS, EXAMPLE, validate, css, effectOf, runEffect, setIcons };

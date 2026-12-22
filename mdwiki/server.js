@@ -219,7 +219,8 @@ const THEMES_DIR = path.join(DATA_DIR, 'themes');
 const THEMES_STATE = path.join(DATA_DIR, 'themes-installed.json');
 const BUNDLED_THEMES = path.join(__dirname, 'themes'); // themes shipped with the app (copied once on first start)
 const THEME_COLOR_KEYS = ['bg', 'panel', 'fg', 'muted', 'line', 'hover', 'accent', 'accentFg', 'head', 'headText', 'danger', 'code',
-  'shelf', 'book', 'chapter', 'page', 'link', 'headLine', 'tableHead', 'tableHeadText', 'codeLine'];
+  'shelf', 'book', 'chapter', 'page', 'link', 'headLine', 'tableHead', 'tableHeadText', 'codeLine',
+  'note', 'tip', 'important', 'warning', 'caution'];
 const MAX_THEME_BYTES = 256 * 1024;
 const COLOR_RE = /^(#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|transparent|(rgb|hsl)a?\([0-9.,%\s/]+\))$/i;
 const themeId = name => String(name).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);

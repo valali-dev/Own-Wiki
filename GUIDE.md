@@ -21,6 +21,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - **Settings** (2026-12-21): account menu → "Settings…", stored per browser: visible spaces and tabs in the editor, scroll sync of editor and preview (section 18).
 - **Toasts** (2026-12-21): short confirmations at the bottom right for confirmed actions (saved, created, moved, deleted, pinned,
   copied, uploaded, exported, theme changes), see section 17.
+- **Syntax highlighting and callouts** (`> [!WARNING]`) (2026-12-22), see section 7.
 - **Trash and versions** (2026-12-22): deleted pages, folders and assets go to a trash for 30 days, older texts of every page can be compared and restored, see section 21.
 - **Advanced themes** (2026-12-22): a theme file may have a `style` block (patterns, borders, ornaments, fonts, icons, effects), see section 16 "Advanced themes".
 - **Theme system** (2026-12-21): themes are JSON files, simple ones with colours and texts only; upload, install, uninstall and delete them in
@@ -43,7 +44,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Optional: drag-and-drop move in the tree (moving already works through the rename/move dialog), footnotes, math (KaTeX),
   HTTPS via `tailscale serve` (then `COOKIE_SECURE=true`).
 - Agreed packages (2026-12-22), built and tested one after the other: A trash and versions (done, section 21); B syntax highlighting and callouts
-  (`> [!WARNING]`); C backlinks, links updated on rename, `[[` suggestions, tags; D drag-and-drop in the tree; E Mermaid diagrams (local file, only
+  (done, section 7); C backlinks, links updated on rename, `[[` suggestions, tags; D drag-and-drop in the tree; E Mermaid diagrams (local file, only
   loaded on pages with a diagram); F graph view of the `[[links]]`.
 
 ### Test status (run on the theme system, Linux, 2026-12-21)
@@ -58,7 +59,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 | `node test/pins.js` (pins API, validation, rename/delete keep pins in step) | 19 passed, 0 failed |
 | `node test/history.js` (versions, trash, restore, backup content, diffLines) | 41 passed, 0 failed |
 | `node test/themes.js` (themes API, validation incl. advanced themes, bundled Empire, reserved folder) | 53 passed, 0 failed |
-| `node test/texts.js` (text keys, theme colours, bundled themes, advanced theme CSS and fonts, Dockerfile) | 19 passed, 0 failed |
+| `node test/texts.js` (text keys, theme colours, bundled themes, advanced theme CSS and fonts, highlight.js languages, Dockerfile) | 22 passed, 0 failed |
 
 Browser test with Playwright/Chromium against a local server (2026-12-20): back button (with and without history), pin/unpin, pins menu
 and click, quick search (empty list = last used, typing, Enter, "No match", Esc), "Last used" box and click, rename keeps pin and last used,
@@ -107,7 +108,7 @@ GUIDE.md, README.md    only in the repo root, there is no copy in mdwiki/ (do no
 mdwiki/server.js       backend (Node standard library only)
 mdwiki/lib/zip.js      ZIP writer used by GET /api/export-page
 mdwiki/lib/history.js  versions of pages and trash (section 21)
-mdwiki/public/         index.html, app.js, theme-style.js, cm-editor.js, style.css, img/, fonts/, vendor/ (marked, cm6)
+mdwiki/public/         index.html, app.js, theme-style.js, cm-editor.js, style.css, img/, fonts/, vendor/ (marked, highlight.js, cm6)
 mdwiki/test/           render.js, assets.js, zip.js, cm6-vendor.js, app-lint.js, smoke.js, pins.js, history.js, themes.js, texts.js
 mdwiki/themes/         themes bundled with the app (empire.json, elderwood.json), copied into data/themes/ on the first start
 mdwiki/tools/          fetch-cm6.mjs
@@ -292,6 +293,22 @@ code spans and code blocks are NOT processed for wiki links.
 - Copies the plain code without the last line break (a command pasted into a terminal does not start by itself). Toast `code.copied`; hidden in print.
 - `copyText(text, message)` is the one place that writes to the clipboard (also used by the Assets view), with the fallback for plain http.
 - Tested with Playwright (2026-12-21): clipboard content with the Clipboard API and with the plain http fallback, long lines, preview, print.
+
+### Syntax highlighting (added 2026-12-22)
+- `highlightCode(root)` colours code blocks **with a language** (```` ```bash ````) in the page view, the editor preview and the Versions view. No language or an
+  unknown one = plain text, nothing is guessed. Blocks over 100,000 characters stay plain.
+- `public/vendor/highlight.min.js` = highlight.js 11.13.0 (BSD-3, `highlight.LICENSE`) from the npm package `@highlightjs/cdn-assets`: the common build plus
+  `dockerfile, powershell, nginx, dos, apache, properties, http` appended. It is loaded once, only when a page has such a block. `conf` and `env` count as `ini`.
+- To add a language: append `languages/<name>.min.js` of the same version to the file.
+- Colours (`.hljs-*` in `style.css`) come from the four level colours of the theme mixed with `--fg`, so every theme fits without extra keys. Print is black.
+- The copy button still copies the plain text.
+
+### Callouts `> [!WARNING]` (added 2026-12-22)
+- Same syntax as GitHub: a quote whose first line is `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`. Text behind the marker is an own title
+  (`> [!TIP] Faster restart`, like in Obsidian). Unknown names stay a normal quote.
+- `blockquote` renderer in `mdParser` → `<div class="callout callout-warning">`; the title comes from `callout.*` in `DEFAULT_TEXT`, icons are `#i-note` ... `#i-caution`.
+- Theme colours `note, tip, important, warning, caution` (optional; without them the defaults of the theme's `base` are used), advanced themes: `callout`.
+- Tests: `test/render.js`; Playwright (2026-12-22): five themes with measured contrast (all at least 4.5 : 1), checkbox in a callout, preview, print, copy.
 
 ### Foldable headings `## Title [-]` (added 2026-12-21)
 - Own extension (GFM has nothing for this; GitHub only knows the HTML tag `<details>`, and the wiki escapes HTML). `[-]` at the end of a heading = foldable, starts closed;
@@ -545,7 +562,7 @@ One JSON file. A **simple theme** has only colours and texts, an **advanced them
 ```
 - `base` (`dark`/`light`) decides the starting colours; every colour or text the theme does not set keeps the default.
 - Colour keys (`THEME_COLORS` in `app.js` → CSS variable): `bg, panel, fg, muted, line, hover, accent, accentFg, head, headText, danger, code,
-  shelf, book, chapter, page, link, headLine` (line under the top bar), `tableHead`, `tableHeadText`, `codeLine` (line left of code blocks).
+  shelf, book, chapter, page, link, headLine` (line under the top bar), `tableHead`, `tableHeadText`, `codeLine` (line left of code blocks), `note, tip, important, warning, caution` (callouts).
   Values: `#rgb`, `#rrggbb` (also with alpha), `rgb()/rgba()/hsl()/hsla()` with numbers only, or `transparent`.
 - Text keys: every key of `DEFAULT_TEXT`. Texts may not contain `< > " \``, max 300 characters (so a theme can never inject HTML).
 - The Themes view has "Download template": a file with ALL colours (dark defaults) and ALL texts, ready to edit and upload.
@@ -596,6 +613,7 @@ One JSON file. A **simple theme** has only colours and texts, an **advanced them
 | `divider` | `line`, `diamond`, `flourish`, `stars`, `swords` (the Markdown line `---`) |
 | `quote` | `line`, `framed`, `marks` |
 | `codeBlock` | `plain`, `framed`, `terminal` |
+| `callout` | `filled`, `framed`, `line` |
 | `icons` | `default`, `fantasy`, `gothic`, `tech` (shelf, book, chapter, page) |
 | `effect` | `none`, `embers`, `snow`, `fog`, `stars`, `fireflies`, or an object `{ "type", "color", "amount" }` (`amount` 0.2-3) |
 
@@ -724,7 +742,8 @@ data/.trash/<id>/meta.json, item, history  one deleted page, folder or asset wit
 - Normal saves always keep a version. With `auto: true` (autosave, ticked checkbox) at most one per 5 minutes (`AUTO_GAP_MS`), except when more than half
   of the text disappears. At most 100 versions per page (`MAX_VERSIONS`), the oldest are dropped.
 - Versions follow rename and move (also of folders) and go into the trash and back with their page.
-- UI: Actions → "Versions" (`showHistory()`): list on the left, "Changes" (line diff against the current page, `diffLines()`) or "Full text" on the right.
+- UI: Actions → "Versions" (`showHistory()`): list on the left, "Changes" (line diff against the current page, `diffLines()`), "Page" (rendered) or
+  "Markdown" (the whole old text with a copy button) on the right.
   "Restore this version" is a normal save of the old text, so the replaced text is kept as well.
 
 ### Trash

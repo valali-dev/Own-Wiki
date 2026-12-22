@@ -36,6 +36,14 @@ t('html block','<div onclick="x()">hi</div>\n\ntext',['&lt;div'],['<div']);
 t('iframe','<iframe src="//evil"></iframe>',['&lt;iframe'],['<iframe']);
 t('code keeps html','```\n<script>x</script>\n```',['&lt;script&gt;'],['<script']);
 // --- features
+t('callout','> [!WARNING]\n> Be **careful**\n>\n> second',['class="callout callout-warning"','<span>Warning</span>','<p>Be <strong>careful</strong></p>','<p>second</p>'],['[!warning]','<blockquote']);
+t('callout with title and list','> [!tip] My *title*\n> - a\n> - b',['callout-tip','<span>My <em>title</em></span>','<li>a'],['[!tip]']);
+t('callout only marker','> [!NOTE]',['callout-note','<span>Note</span>'],['<p>']);
+t('callout keeps wiki link and escapes','> [!CAUTION] <b>x</b>\n> <img src=x onerror=1> [y](javascript:1)',['callout-caution','&lt;b&gt;','&lt;img'],['<b>','<img','javascript:']);
+t('unknown callout stays a quote','> [!FOO]\n> x',['<blockquote>','[!FOO]'],['callout']);
+t('marker inside a quote stays text','> text\n> [!NOTE]',['<blockquote>'],['callout']);
+t('normal quote','> a\n> > b',['<blockquote>\n<p>a</p>\n<blockquote>']);
+ts('task in a callout can be found',()=>{ const f=new Function('marked','esc',block+';return findTask;')(marked,esc); const s='> [!TIP]\n> - [ ] a\n> - [x] b'; const h=f(s,1); if(!h||s[h.at]!=='x') throw new Error(JSON.stringify(h)); });
 t('headings','# H1\n## H2',['<h1','<h2']);
 t('bold/italic/strike','**b** *i* ~~s~~ _u_',['<strong>b','<em>i','<del>s','<em>u']);
 t('inline code','use `a<b`',['<code>a&lt;b</code>']);

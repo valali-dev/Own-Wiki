@@ -256,6 +256,12 @@ const DEFAULT_TEXT = {
   "key.edit": "Edit the open page",
   "key.closeEditor": "Close the editor",
   "key.back": "Back (arrow at the top left)",
+  // Callouts in pages (> [!NOTE] ...)
+  "callout.note": "Note",
+  "callout.tip": "Tip",
+  "callout.important": "Important",
+  "callout.warning": "Warning",
+  "callout.caution": "Caution",
   // Versions of a page
   "history.title": "Versions of {name}",
   "history.intro": "Every time you save, the text before it is kept here. Restoring an old version keeps the current one as well.",
@@ -263,7 +269,8 @@ const DEFAULT_TEXT = {
   "history.current": "Current version",
   "history.toPage": "Back to the page",
   "history.changes": "Changes",
-  "history.text": "Full text",
+  "history.text": "Page",
+  "history.markdown": "Markdown",
   "history.legend": "Red: only in this version. Green: only in the current page.",
   "history.unchanged": "{n} unchanged lines",
   "history.same": "This version has the same text as the current page.",
@@ -313,15 +320,18 @@ const THEME_COLORS = {
   accent: "--accent", accentFg: "--accent-fg", head: "--head", headText: "--head-text", danger: "--danger", code: "--code",
   shelf: "--c-shelf", book: "--c-book", chapter: "--c-chapter", page: "--c-page",
   link: "--link", headLine: "--head-line", tableHead: "--th-bg", tableHeadText: "--th-fg", codeLine: "--pre-line",
+  note: "--n-note", tip: "--n-tip", important: "--n-important", warning: "--n-warning", caution: "--n-caution",
 };
 // Default colours of the built-in themes (must match style.css, checked by test/texts.js); used for the template and the swatches.
 const BUILTIN_COLORS = {
   light: { bg: "#f3f4f6", panel: "#ffffff", fg: "#1f2937", muted: "#6b7280", line: "#e2e5ea", hover: "#eef1f6", accent: "#2563eb", accentFg: "#ffffff",
     head: "#1d4ed8", headText: "#1d4ed8", danger: "#dc2626", code: "#eef1f6", shelf: "#0d9488", book: "#2563eb", chapter: "#c026d3", page: "#16a34a",
-    link: "#2563eb", headLine: "#1d4ed8", tableHead: "transparent", tableHeadText: "#1f2937", codeLine: "transparent" },
+    link: "#2563eb", headLine: "#1d4ed8", tableHead: "transparent", tableHeadText: "#1f2937", codeLine: "transparent",
+    note: "#2563eb", tip: "#166534", important: "#9333ea", warning: "#92400e", caution: "#b91c1c" },
   dark: { bg: "#0f1218", panel: "#171b22", fg: "#e5e7eb", muted: "#9aa3b2", line: "#272d38", hover: "#1f2530", accent: "#4c8dff", accentFg: "#ffffff",
     head: "#142a5c", headText: "#7db0ff", danger: "#f87171", code: "#1f2530", shelf: "#2dd4bf", book: "#60a5fa", chapter: "#e879f9", page: "#4ade80",
-    link: "#4c8dff", headLine: "#142a5c", tableHead: "transparent", tableHeadText: "#e5e7eb", codeLine: "transparent" },
+    link: "#4c8dff", headLine: "#142a5c", tableHead: "transparent", tableHeadText: "#e5e7eb", codeLine: "transparent",
+    note: "#60a5fa", tip: "#4ade80", important: "#c084fc", warning: "#fbbf24", caution: "#f87171" },
 };
 // The custom theme in use (null = built-in light/dark). var, not let: t() may run before this line in tests.
 var activeTheme = null;
@@ -881,6 +891,30 @@ const mdParser =
             const hidAttr = slug ? ` data-hid="${esc(slug)}"` : "";
             return `<h${depth}${hidAttr}${foldAttr}>${html}</h${depth}>`;
           },
+          // Callouts like on GitHub: a quote that starts with [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION].
+          // Text behind the marker is an own title (like in Obsidian).
+          blockquote({ tokens }) {
+            const first = tokens[0];
+            const m = first && first.type === "paragraph" ? /^\[!(note|tip|important|warning|caution)\](?=\s|$)[^\n]*(?:\n|$)/i.exec(first.raw) : null;
+            if (!m) return `<blockquote>\n${this.parser.parse(tokens)}</blockquote>\n`;
+            // Split the first paragraph: its first line is the marker with the title, the rest is normal text
+            const head = [],
+              rest = [];
+            let left = m[0].length;
+            for (const tok of first.tokens) {
+              if (left <= 0) rest.push(tok);
+              else if (tok.type === "text" && tok.raw.length > left) {
+                head.push({ ...tok, raw: tok.raw.slice(0, left), text: tok.raw.slice(0, left) });
+                rest.push({ ...tok, raw: tok.raw.slice(left), text: tok.raw.slice(left) });
+              } else head.push(tok);
+              left -= tok.raw.length;
+            }
+            const kind = m[1].toLowerCase();
+            const own = this.parser.parseInline(head).replace(/^\[![a-z]+\]/i, "").trim();
+            const name = kind[0].toUpperCase() + kind.slice(1);
+            const body = this.parser.parse(rest.length ? [{ ...first, tokens: rest }, ...tokens.slice(1)] : tokens.slice(1));
+            return `<div class="callout callout-${kind}"><div class="callout-title"><svg aria-hidden="true"><use href="#i-${kind}"/></svg><span>${own || esc(t("callout." + kind, name))}</span></div>${body}</div>\n`;
+          },
           link({ href, title, tokens }) {
             // In-page anchor links: #anchor - no target="_blank", no rel, add data-anchor
             if (href.startsWith("#")) {
@@ -1429,9 +1463,41 @@ function renderPageView() {
   $("backBtn").setAttribute("aria-label", backText);
   $("viewBar").hidden = false;
   addCodeCopyButtons($("view"));
+  highlightCode($("view"));
   enableTasks($("view"));
   setupFolds($("view"));
   renderToc();
+}
+// ---- Syntax highlighting of code blocks with a language (```bash) ----
+// highlight.js is only loaded when a page has such a block. The colours come from the theme (.hljs-* in style.css).
+// Blocks without a language or with an unknown one stay plain (no guessing).
+let hljsLoading = null;
+function highlightCode(root) {
+  const blocks = [...root.querySelectorAll('pre code[class*="language-"]')].filter((c) => !c.dataset.hl);
+  if (!blocks.length) return;
+  if (typeof hljs === "undefined") {
+    hljsLoading =
+      hljsLoading ||
+      new Promise((done) => {
+        const s = document.createElement("script");
+        s.src = "vendor/highlight.min.js";
+        s.onload = () => {
+          hljs.registerAliases(["conf", "env"], { languageName: "ini" });
+          done();
+        };
+        s.onerror = () => {}; // the code stays plain
+        document.head.appendChild(s);
+      });
+    hljsLoading.then(() => highlightCode(root));
+    return;
+  }
+  for (const c of blocks) {
+    c.dataset.hl = "1";
+    const lang = /language-(\S+)/.exec(c.className)[1].toLowerCase();
+    const text = c.textContent;
+    if (!hljs.getLanguage(lang) || text.length > 100000) continue;
+    c.innerHTML = hljs.highlight(text, { language: lang, ignoreIllegals: true }).value; // hljs escapes the text
+  }
 }
 // ---- Copy button on code blocks (page view and editor preview) ----
 // The button sits in a wrapper around the <pre>, so it stays in place when long lines are scrolled sideways.
@@ -2068,6 +2134,7 @@ const syncActive = () => settings.syncScroll && editing && !$("preview").hidden;
 function renderPreview(text) {
   $("preview").innerHTML = mdWithLines(text === undefined ? editorValue() : text);
   addCodeCopyButtons($("preview"));
+  highlightCode($("preview"));
   enableTasks($("preview"));
   setupFolds($("preview"), previewFolds);
   if (syncActive() && !taskInPreview) syncFromEditor(); // while typing, the preview stays where you write
@@ -2270,11 +2337,11 @@ $("openSettings").onclick = async () => {
 };
 
 // ---- Versions of a page (Actions → "Versions") ----
-// Left the saved versions, right what is different from the current page, or the whole old text. Restoring is a normal
+// Left the saved versions, right what is different from the current page, the old page or its whole Markdown. Restoring is a normal
 // save of the old text, so the server keeps the current one as a version too.
 const timeText = (ms) => new Date(ms).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 let versionTime = 0, // selected version
-  versionMode = "changes", // "changes" | "text"
+  versionMode = "changes", // "changes" | "text" (the page) | "markdown"
   versionText = "";
 async function showHistory(path) {
   const n = index.get(path);
@@ -2298,7 +2365,7 @@ async function showHistory(path) {
       `<p class="muted">${esc(t(d.versions.length ? "history.intro" : "history.none"))}</p>` +
       `<div class="ver-tools"><button data-ver="page">${svgIcon("i-back")}<span>${esc(t("history.toPage"))}</span></button>` +
       (d.versions.length
-        ? `<div class="seg"><button data-ver="changes">${esc(t("history.changes"))}</button><button data-ver="text">${esc(t("history.text"))}</button></div>` +
+        ? `<div class="seg"><button data-ver="changes">${esc(t("history.changes"))}</button><button data-ver="text">${esc(t("history.text"))}</button><button data-ver="markdown">${esc(t("history.markdown"))}</button></div>` +
           `<button data-ver="restore" class="primary">${esc(t("history.restore"))}</button>`
         : "") +
       `</div>` +
@@ -2325,6 +2392,13 @@ function renderVersion() {
   for (const b of $("view").querySelectorAll(".ver-tools .seg button")) b.classList.toggle("on", b.dataset.ver === versionMode);
   if (versionMode === "text") {
     $("verBody").innerHTML = `<div class="md-body ver-text">${md(versionText)}</div>`;
+    addCodeCopyButtons($("verBody"));
+    highlightCode($("verBody"));
+    return;
+  }
+  if (versionMode === "markdown") {
+    $("verBody").innerHTML = `<div class="md-body"><pre class="ver-md">${esc(versionText)}</pre></div>`;
+    addCodeCopyButtons($("verBody"));
     return;
   }
   const parts = diffLines(versionText, pageContent);

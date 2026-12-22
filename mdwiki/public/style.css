@@ -3,12 +3,14 @@
   --accent:#2563eb; --accent-fg:#fff; --head:#1d4ed8; --head-text:#1d4ed8; --danger:#dc2626; --code:#eef1f6;
   --c-shelf:#0d9488; --c-book:#2563eb; --c-chapter:#c026d3; --c-page:#16a34a;
   --link:#2563eb; --head-line:#1d4ed8; --th-bg:transparent; --th-fg:#1f2937; --pre-line:transparent;
+  --n-note:#2563eb; --n-tip:#166534; --n-important:#9333ea; --n-warning:#92400e; --n-caution:#b91c1c;
 }
 [data-theme="dark"] {
   --bg:#0f1218; --panel:#171b22; --fg:#e5e7eb; --muted:#9aa3b2; --line:#272d38; --hover:#1f2530;
   --accent:#4c8dff; --accent-fg:#fff; --head:#142a5c; --head-text:#7db0ff; --danger:#f87171; --code:#1f2530;
   --c-shelf:#2dd4bf; --c-book:#60a5fa; --c-chapter:#e879f9; --c-page:#4ade80;
   --link:#4c8dff; --head-line:#142a5c; --th-bg:transparent; --th-fg:#e5e7eb; --pre-line:transparent;
+  --n-note:#60a5fa; --n-tip:#4ade80; --n-important:#c084fc; --n-warning:#fbbf24; --n-caution:#f87171;
 }
 /* Custom themes (theme files) set these variables on html.custom-theme, see themeCss() in app.js. */
 /* Fonts for advanced themes (SIL Open Font License, see fonts/LICENSES/); a browser only loads the ones a theme uses */
@@ -272,6 +274,22 @@ body:has(.asset-back) #toasts { z-index: 110; } /* "link copied" must be visible
 .code-copy:hover, .code-copy:focus-visible { color: var(--fg); border-color: var(--line); }
 .code-copy svg { width: 16px; height: 16px; }
 .md-body blockquote { margin: 1em 0; padding: 2px 14px; border-left: 4px solid var(--accent); color: var(--muted); }
+/* Callouts (> [!WARNING] ...), colour per kind from the theme */
+.callout { --n: var(--n-note); margin: 1em 0; padding: 10px 16px 12px; border-left: 4px solid var(--n); background: color-mix(in srgb, var(--n) 10%, transparent); }
+.callout-tip { --n: var(--n-tip); } .callout-important { --n: var(--n-important); }
+.callout-warning { --n: var(--n-warning); } .callout-caution { --n: var(--n-caution); }
+.callout-title { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--n); }
+.callout-title + * { margin-top: .35em; }
+.callout > :last-child { margin-bottom: 0; }
+/* Syntax highlighting: the four level colours of the theme, mixed with the text colour so they stay readable */
+.md-body pre { --s-key: color-mix(in srgb, var(--c-chapter) 66%, var(--fg)); --s-str: color-mix(in srgb, var(--c-page) 66%, var(--fg));
+  --s-num: color-mix(in srgb, var(--c-shelf) 66%, var(--fg)); --s-name: color-mix(in srgb, var(--c-book) 66%, var(--fg)); }
+.hljs-comment, .hljs-quote, .hljs-meta { color: color-mix(in srgb, var(--muted) 85%, var(--fg)); } .hljs-comment, .hljs-quote { font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-type, .hljs-doctag { color: var(--s-key); }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-link { color: var(--s-str); }
+.hljs-number, .hljs-variable, .hljs-template-variable, .hljs-symbol, .hljs-bullet, .hljs-params .hljs-variable { color: var(--s-num); }
+.hljs-title, .hljs-section, .hljs-name, .hljs-attr, .hljs-attribute, .hljs-property, .hljs-built_in, .hljs-selector-class, .hljs-selector-id { color: var(--s-name); }
+.hljs-deletion { color: var(--danger); } .hljs-strong { font-weight: 700; } .hljs-emphasis { font-style: italic; }
 .md-body img { max-width: 100%; }
 .md-body table { border-collapse: collapse; } .md-body th, .md-body td { border: 1px solid var(--line); padding: 5px 10px; }
 .md-body th { background: var(--th-bg); color: var(--th-fg); }
@@ -381,6 +399,7 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 .ver-item:disabled { opacity: 1; }
 #verBody { min-width: 0; }
 .ver-legend { margin: 0 0 8px; font-size: 13px; }
+.md-body .ver-md { margin: 0; white-space: pre-wrap; font: 13px/1.6 ui-monospace, Menlo, Consolas, monospace; }
 .ver-text { border: 1px solid var(--line); padding: 18px 22px; }
 .diff { border: 1px solid var(--line); background: var(--code); font: 13px/1.6 ui-monospace, Menlo, Consolas, monospace; }
 .diff-line { display: grid; grid-template-columns: 26px minmax(0, 1fr); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -519,6 +538,7 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; }
     --c-book: #000000;
     --c-chapter: #000000;
     --c-page: #000000;
+    --n-note: #1d4ed8; --n-tip: #15803d; --n-important: #7e22ce; --n-warning: #b45309; --n-caution: #b91c1c;
   }
   html, body { background: #fff !important; color: #000 !important; }
 
@@ -555,7 +575,7 @@ body.resizing-h, body.resizing-h * { cursor: row-resize !important; }
   .md-body img,
   .md-body pre,
   .md-body table tr,
-  .md-body blockquote { break-inside: avoid; }
+  .md-body blockquote, .callout { break-inside: avoid; }
   .md-body h1, .md-body h2, .md-body h3 { break-after: avoid; }
   .md-body img { max-width: 100%; }
   .md-body table { border-collapse: collapse; }

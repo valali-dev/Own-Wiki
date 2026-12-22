@@ -23,6 +23,7 @@ const used = new Set([...code.matchAll(/\bt[f]?\(\s*"([a-zA-Z0-9.]+)"/g)].map(m 
 for (const m of html.matchAll(/data-t(?:-title|-ph)?="([^"]+)"/g)) used.add(m[1]);
 for (const k of ['shelf', 'book', 'chapter', 'page']) { used.add('level.' + k); used.add('level.' + k + '.plural'); }
 for (const k of ['save', 'bold', 'italic', 'link', 'quickSearch', 'edit', 'closeEditor', 'back']) used.add('key.' + k); // t("key." + id)
+for (const k of ['note', 'tip', 'important', 'warning', 'caution']) used.add('callout.' + k); // t("callout." + kind)
 for (const k of ['empty.noShelves', 'empty.noBooks', 'empty.noChapters', 'prompt.newPage.root', 'prompt.newFolder.root', 'status.saved']) used.add(k);
 const missing = [...used].filter(k => !k.endsWith('.') && !(k in DEFAULT_TEXT)); // "key." is a prefix (t("key." + id)), its keys are added above
 ok(missing.length === 0, 'every used text key is in DEFAULT_TEXT' + (missing.length ? ': missing ' + missing.join(', ') : ''));
@@ -39,6 +40,15 @@ for (const [theme, vars] of [['light', lightVars], ['dark', darkVars]]) {
   const wrong = Object.entries(THEME_COLORS).filter(([k, v]) => norm(vars[v] || '') !== norm(BUILTIN_COLORS[theme][k])).map(([k, v]) => k + ' (' + v + ')');
   ok(wrong.length === 0, 'BUILTIN_COLORS.' + theme + ' matches style.css' + (wrong.length ? ': ' + wrong.join(', ') : ''));
 }
+
+const serverKeys = [...fs.readFileSync(path.join(root, 'server.js'), 'utf8').match(/THEME_COLOR_KEYS = \[([^\]]+)\]/)[1].matchAll(/'(\w+)'/g)].map(m => m[1]);
+ok(serverKeys.join() === Object.keys(THEME_COLORS).join(), 'server.js and app.js know the same theme colours');
+
+console.log('Syntax highlighting (vendor/highlight.min.js)');
+const hljs = Function(fs.readFileSync(path.join(root, 'public', 'vendor', 'highlight.min.js'), 'utf8') + ';return hljs;')();
+const langs = ['bash', 'sh', 'yaml', 'yml', 'json', 'js', 'ts', 'python', 'java', 'html', 'css', 'sql', 'ini', 'toml', 'php', 'csharp', 'dockerfile', 'powershell', 'ps1', 'nginx', 'bat', 'apache', 'properties', 'http', 'diff'].filter(l => !hljs.getLanguage(l));
+ok(langs.length === 0, 'all expected languages are there' + (langs.length ? ': missing ' + langs.join(', ') : ''));
+ok(!/<img/.test(hljs.highlight('echo "<img src=x>"', { language: 'bash' }).value), 'highlighted code is escaped');
 
 console.log('Bundled themes');
 const dir = path.join(root, 'themes');
