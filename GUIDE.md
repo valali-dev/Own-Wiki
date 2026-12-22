@@ -21,6 +21,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - **Settings** (2026-12-21): account menu → "Settings…", stored per browser: visible spaces and tabs in the editor, scroll sync of editor and preview (section 18).
 - **Toasts** (2026-12-21): short confirmations at the bottom right for confirmed actions (saved, created, moved, deleted, pinned,
   copied, uploaded, exported, theme changes), see section 17.
+- **Move by drag and drop** with undo (2026-12-22): tree, cards and breadcrumbs, see section 23.
 - **Tags, backlinks, link suggestions** (2026-12-22): `tags: a, b` in the first line, "Linked from" in the side panel, `[[links]]` follow a rename, see section 22.
 - **Syntax highlighting and callouts** (`> [!WARNING]`) (2026-12-22), see section 7.
 - **Trash and versions** (2026-12-22): deleted pages, folders and assets go to a trash for 30 days, older texts of every page can be compared and restored, see section 21.
@@ -42,10 +43,10 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
    Lesson: every folder `server.js` needs at runtime must be listed in the `Dockerfile` (Node tests run from the source tree and do not notice).
 
 ### Planned (not built yet)
-- Optional: drag-and-drop move in the tree (moving already works through the rename/move dialog), footnotes, math (KaTeX),
+- Optional: footnotes, math (KaTeX),
   HTTPS via `tailscale serve` (then `COOKIE_SECURE=true`).
 - Agreed packages (2026-12-22), built and tested one after the other: A trash and versions (done, section 21); B syntax highlighting and callouts
-  (done, section 7); C backlinks, links updated on rename, `[[` suggestions, tags (done, section 22); D drag-and-drop in the tree; E Mermaid diagrams (local file, only
+  (done, section 7); C backlinks, links updated on rename, `[[` suggestions, tags (done, section 22); D drag-and-drop in the tree (done, section 23); E Mermaid diagrams (local file, only
   loaded on pages with a diagram); F graph view of the `[[links]]`.
 
 ### Test status (run on the theme system, Linux, 2026-12-21)
@@ -56,7 +57,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 | `node test/zip.js` (ZIP writer) | 9 passed, 0 failed |
 | `node test/cm6-vendor.js` | not run this time (vendor files unchanged) |
 | `node test/app-lint.js` | OK |
-| `node test/smoke.js` (server API, security, export, page export incl. names with spaces, sessions) | 72 passed, 0 failed |
+| `node test/smoke.js` (server API, security, export, page export incl. names with spaces, sessions) | 74 passed, 0 failed |
 | `node test/pins.js` (pins API, validation, rename/delete keep pins in step) | 19 passed, 0 failed |
 | `node test/links.js` (tags, links, same rules as the browser, rename) | 28 passed, 0 failed |
 | `node test/history.js` (versions, trash, restore, backup content, diffLines) | 41 passed, 0 failed |
@@ -791,3 +792,19 @@ data/.trash/<id>/meta.json, item, history  one deleted page, folder or asset wit
 ### Tests
 - `node test/links.js`; `test/render.js` (hidden line); Playwright (2026-12-22): side panel, tags view, back arrow, `#tag` search, suggestions with keyboard, same title
   twice, code, Tab still indents, rename with toast, checkbox on a page with tags, phone width. NOT yet tested on the home server.
+
+## 23. Move by drag and drop (added 2026-12-22)
+
+- Drag a page or folder from the tree or from a card (home, folder, list and tags views) onto a folder: in the tree, the title of the tree, a folder card, the
+  breadcrumbs, or the list **"Move to"** (`#moveTo`). That list with all shelves, books and chapters appears below the tree only while dragging, because the tree
+  itself shows just the open book. A page in the tree counts as the folder it is in.
+- A closed folder opens after 600 ms. Not possible (no highlight): into itself, into something inside it, or where it already is. The order stays alphabetical.
+- Moves at once, without a question (user's decision); the toast has an **Undo** button (`toast(message, { label, run })`, such a toast stays twice as long).
+- `moveItem(from, to)` in `app.js` is the one function for the rename dialog, drag and drop and undo: unsaved text is asked about first, then the server moves
+  (pins, versions and links follow), then the current view is drawn again at the same scroll position.
+- Undo is a move back. Links that were rewritten still lead to the right page, but may keep the longer spelling with the path.
+- Native HTML drag and drop with its own data type, so nothing is pasted into the editor. The tree must not be redrawn while dragging (the browser would lose the drag).
+  No touch support: the phone layout is read-only on purpose.
+- Server: a folder cannot be moved into itself (400), a missing source gives 404; before, both could leave empty folders behind.
+- Tested with Playwright (2026-12-22) with real mouse drags: all targets, other shelf, closed folder, name conflict, Esc, unsaved text, undo. NOT yet on the home server
+  and not in Firefox.

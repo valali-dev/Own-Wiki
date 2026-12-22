@@ -569,6 +569,8 @@ async function handle(req, res) {
     if (isReservedTop(from) || isReservedTop(to)) throw httpErr(400, '"themes" is reserved for the app');
     const a = safePath(from), b = safePath(to);
     if (a === DATA_DIR || b === DATA_DIR) throw httpErr(400, 'Invalid');
+    if (!fs.existsSync(a)) throw httpErr(404, 'Not found any more: ' + from);
+    if (b.startsWith(a + path.sep)) throw httpErr(400, 'A folder cannot be moved into itself');
     if (fs.existsSync(b)) throw httpErr(409, 'Target already exists');
     const before = await allPages().catch(() => []);
     await fsp.mkdir(path.dirname(b), { recursive: true });

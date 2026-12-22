@@ -116,6 +116,8 @@ const DEFAULT_TEXT = {
   "tree.empty": "Empty",
   "tree.expand": "Expand",
   "tree.collapse": "Collapse",
+  "tree.moveTo": "Move to",
+  "tree.topLevel": "Top level",
   // Actions
   "act.edit": "Edit",
   "act.newPage": "New page",
@@ -300,6 +302,7 @@ const DEFAULT_TEXT = {
   "toast.pageCreated": "Page “{name}” created",
   "toast.folderCreated": "{kind} “{name}” created",
   "toast.moved": "Moved to {path}",
+  "toast.undo": "Undo",
   "toast.linksUpdated": "Links updated on 1 page",
   "toast.linksUpdatedMany": "Links updated on {n} pages",
   "toast.deleted": "Deleted {path}",
@@ -588,7 +591,8 @@ const setStatus = (t) => {
 // each closes after TOAST_MS or with its ×; the mouse over a toast pauses its timer.
 const TOAST_MS = 4000,
   TOAST_MAX = 5;
-function toast(message) {
+// action: { label, run } adds a button (used for "Undo"); such a toast stays longer.
+function toast(message, action) {
   const box = $("toasts");
   if (!box) return;
   const el = document.createElement("div");
@@ -604,6 +608,17 @@ function toast(message) {
   x.title = t("toast.close");
   x.setAttribute("aria-label", t("toast.close"));
   el.append(text, x);
+  if (action) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "toast-act";
+    b.textContent = action.label;
+    b.onclick = () => {
+      close();
+      action.run();
+    };
+    x.before(b);
+  }
   let timer = null;
   const close = () => {
     clearTimeout(timer);
@@ -611,7 +626,7 @@ function toast(message) {
   };
   const start = () => {
     clearTimeout(timer);
-    timer = setTimeout(close, TOAST_MS);
+    timer = setTimeout(close, action ? TOAST_MS * 2 : TOAST_MS);
   };
   x.onclick = close;
   el.addEventListener("mouseenter", () => clearTimeout(timer));
@@ -1373,7 +1388,7 @@ const cards = (nodes, withPath) =>
   nodes
     .map(
       (n) =>
-        `<div class="card t-${n.kind}" data-p="${esc(n.path)}"><h3>${ico(n.kind)}<span>${esc(n.name)}</span></h3><div class="muted">${sub(n, withPath)}</div></div>`,
+        `<div class="card t-${n.kind}" draggable="true" data-p="${esc(n.path)}"><h3>${ico(n.kind)}<span>${esc(n.name)}</span></h3><div class="muted">${sub(n, withPath)}</div></div>`,
     )
     .join("") +
   "</div>";
@@ -2906,17 +2921,19 @@ const nodeHtml = (n) => {
     ? `<div class="children${collapsed ? " collapsed" : ""}">${n.children.map(nodeHtml).join("")}</div>`
     : "";
   return (
-    `<div class="node t-${n.kind}${active}" data-p="${esc(n.path)}">${toggleBtn}${ico(n.kind)}<span>${esc(n.name)}</span></div>` +
+    `<div class="node t-${n.kind}${active}" draggable="true" data-p="${esc(n.path)}">${toggleBtn}${ico(n.kind)}<span>${esc(n.name)}</span></div>` +
     childrenHtml
   );
 };
 
+let navRoot = ""; // folder whose content the tree shows ("" = the shelves)
 function renderNav() {
   const ch = chain(sel);
   const root =
     ch.find((x) => x.type === "folder" && x.depth === 2) ||
     ch.find((x) => x.type === "folder" && x.depth === 1) ||
     null;
+  navRoot = root ? root.path : "";
   document.querySelector("#navSide .side-title").textContent = root
     ? root.name
     : t("side.nav");
@@ -2925,10 +2942,113 @@ function renderNav() {
     : tree
         .map(
           (n) =>
-            `<div class="node t-${n.kind}" data-p="${esc(n.path)}">${ico(n.kind)}<span>${esc(n.name)}</span></div>`,
+            `<div class="node t-${n.kind}" draggable="true" data-p="${esc(n.path)}">${ico(n.kind)}<span>${esc(n.name)}</span></div>`,
         )
         .join("");
 }
+// ---- Move by drag and drop ----
+// Drag a page or folder (tree or card) onto a folder: in the tree, its title, a card, the breadcrumbs, or the list "Move to"
+// that is shown below the tree while dragging, because the tree itself only shows the open book.
+// The DOM of the dragged element must stay as it is until the drop, so nothing here redraws the tree.
+let dragPath = null,
+  dropMark = null, // highlighted element
+  dropOpen = null; // { el, timer }: closed folder that opens when the mouse stays on it
+const canDropInto = (folder) => {
+  const n = index.get(dragPath);
+  return !!n && folder !== n.parent && folder !== n.path && !folder.startsWith(n.path + "/") && (folder === "" || (index.get(folder) || {}).type === "folder");
+};
+// Where would a drop on this element go? { folder, el } or null
+function dropTarget(el) {
+  const hit = el && el.closest && el.closest("#tree .node, #crumbs a[data-p], #view .card[data-p], #navSide > .side-title");
+  if (!hit) return null;
+  if (hit.classList.contains("side-title")) return hit.dataset.t === "toc.title" ? null : { folder: navRoot, el: hit };
+  const n = index.get(hit.dataset.p);
+  if (!n) return hit.dataset.p === "" ? { folder: "", el: hit } : null;
+  if (n.type === "folder") return { folder: n.path, el: hit };
+  if (!hit.classList.contains("node")) return null;
+  // A page in the tree stands for the folder it is in
+  const box = hit.parentElement.closest(".children");
+  return { folder: n.parent, el: box ? box.previousElementSibling : document.querySelector("#navSide > .side-title") };
+}
+function markDrop(el) {
+  if (dropMark === el) return;
+  if (dropMark) dropMark.classList.remove("drop-ok");
+  dropMark = el;
+  if (el) el.classList.add("drop-ok");
+}
+function openWhileDragging(node) {
+  const box = node && node.nextElementSibling;
+  const closed = box && box.matches(".children.collapsed") ? node : null;
+  if (dropOpen && dropOpen.el === closed) return;
+  if (dropOpen) clearTimeout(dropOpen.timer);
+  dropOpen = closed && {
+    el: closed,
+    timer: setTimeout(() => {
+      box.classList.remove("collapsed");
+      const btn = node.querySelector(".toggle");
+      if (btn) btn.setAttribute("aria-label", t("tree.collapse"));
+      if (btn && btn.dataset.toggle) {
+        collapsedFolders = collapsedFolders.filter((p) => p !== node.dataset.p);
+        store.setJson("collapsedFolders", collapsedFolders);
+      }
+    }, 600),
+  };
+}
+function endDrag() {
+  dragPath = null;
+  markDrop(null);
+  openWhileDragging(null);
+  document.body.classList.remove("moving");
+  for (const el of document.querySelectorAll(".dragging")) el.classList.remove("dragging");
+  if ($("moveTo")) $("moveTo").remove();
+}
+// All folders; books and chapters open while the mouse stays on their parent
+const moveNode = (n) => {
+  const inner = n.children.filter((c) => c.type === "folder");
+  const mark = inner.length ? `<span class="toggle" aria-label="${esc(t("tree.expand"))}"><svg><use href="#i-chevron"/></svg></span>` : `<span class="toggle-placeholder"></span>`;
+  return `<div class="node t-${n.kind}" data-p="${esc(n.path)}">${mark}${ico(n.kind)}<span>${esc(n.name)}</span></div>` + (inner.length ? `<div class="children collapsed">${inner.map(moveNode).join("")}</div>` : "");
+};
+document.addEventListener("dragstart", (e) => {
+  const el = e.target.closest && e.target.closest("#tree .node[draggable], #view .card[draggable]");
+  if (!el || !index.has(el.dataset.p)) return;
+  dragPath = el.dataset.p;
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("application/x-wiki-path", dragPath); // no plain text: nothing is pasted into the editor by accident
+  el.classList.add("dragging");
+  // Chrome cancels a drag when the page changes during dragstart
+  setTimeout(() => {
+    if (!dragPath) return;
+    document.body.classList.add("moving");
+    const box = document.createElement("div");
+    box.id = "moveTo";
+    box.innerHTML =
+      `<div class="side-title">${esc(t("tree.moveTo"))}</div>` +
+      `<div class="node" data-p=""><span class="toggle-placeholder"></span>${svgIcon("i-shelf")}<span>${esc(t("tree.topLevel"))}</span></div>` +
+      tree.filter((n) => n.type === "folder").map(moveNode).join("");
+    $("tree").appendChild(box);
+  }, 0);
+});
+document.addEventListener("dragover", (e) => {
+  if (dragPath === null) return;
+  const hit = dropTarget(e.target);
+  openWhileDragging(hit && hit.el.classList.contains("node") && hit.folder !== dragPath ? hit.el : null);
+  if (!hit || !canDropInto(hit.folder)) return markDrop(null);
+  e.preventDefault(); // = dropping is allowed here
+  e.dataTransfer.dropEffect = "move";
+  markDrop(hit.el);
+});
+document.addEventListener("drop", (e) => {
+  if (dragPath === null) return;
+  const hit = dropTarget(e.target),
+    from = dragPath,
+    ok = hit && canDropInto(hit.folder);
+  endDrag();
+  if (!ok) return;
+  e.preventDefault();
+  moveItem(from, (hit.folder ? hit.folder + "/" : "") + from.split("/").pop());
+});
+document.addEventListener("dragend", endDrag);
+
 function renderDetails() {
   const n = index.get(sel),
     cnt = (k) => all().filter((x) => x.kind === k).length;
@@ -3083,23 +3203,35 @@ $("rename").onclick = async () => {
   if (!n) return;
   let to = await uiPrompt(t("prompt.rename"), n.path);
   if (!to || to === n.path) return;
-  if (!(await leaveEditor())) return;
   if (n.type === "page" && !/\.md$/i.test(to)) to += ".md";
+  await moveItem(n.path, to);
+};
+// Rename or move (dialog, drag and drop, undo). The server takes pins, versions and [[links]] along.
+async function moveItem(from, to) {
+  if (!(await leaveEditor())) return;
   try {
-    const done = await api("POST", "/api/rename", { from: n.path, to });
-    toast(tf("toast.moved", { path: to }));
+    const done = await api("POST", "/api/rename", { from, to });
+    toast(tf("toast.moved", { path: to }), { label: t("toast.undo"), run: () => moveItem(to, from) });
     if (done.linksIn) toast(done.linksIn === 1 ? t("toast.linksUpdated") : tf("toast.linksUpdatedMany", { n: done.linksIn }));
-    // Keep "Last used" and the back history in step (the server updates the pins itself)
-    recentPages = [...new Set(recentPages.map((p) => remapPath(p, n.path, to)))];
+    // Keep everything that remembers paths in this browser in step
+    recentPages = [...new Set(recentPages.map((p) => remapPath(p, from, to)))];
     store.setJson("recentPages", recentPages);
-    navStack = navStack.map((p) => remapPath(p, n.path, to));
+    collapsedFolders = [...new Set(collapsedFolders.map((p) => remapPath(p, from, to)))];
+    store.setJson("collapsedFolders", collapsedFolders);
+    navStack = navStack.map((p) => remapPath(p, from, to));
+    const here = remapPath(sel, from, to);
+    const top = $("content").scrollTop;
     await loadPins();
     await refresh();
-    await go(to, undefined, { noHistory: true });
+    // Draw the same view again: its page can have changed links, its cards new paths
+    if (here) await go(here, undefined, { noHistory: true });
+    else if (currentRender) await currentRender();
+    else $("search").dispatchEvent(new Event("input")); // search results
+    $("content").scrollTop = top;
   } catch (e) {
     uiAlert(e.message);
   }
-};
+}
 $("delete").onclick = async () => {
   const n = index.get(sel);
   if (!n) return;

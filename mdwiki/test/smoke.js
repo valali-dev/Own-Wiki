@@ -68,6 +68,12 @@ function startServer() {
     console.log('Rename / move / delete');
     r = await api('POST', '/api/rename', { from: 'Technik/Homelab/Server/Docker.md', to: 'Archiv/Docker.md' });
     ok(r.status === 200 && fs.existsSync(path.join(DATA, 'Archiv/Docker.md')), 'move page');
+    await api('POST', '/api/folder', { path: 'Loop/Inner' });
+    r = await api('POST', '/api/rename', { from: 'Loop', to: 'Loop/Inner/Loop' });
+    ok(r.status === 400 && !fs.existsSync(path.join(DATA, 'Loop/Inner/Loop')), 'a folder cannot be moved into itself');
+    r = await api('POST', '/api/rename', { from: 'Nope.md', to: 'Loop/New/Nope.md' });
+    ok(r.status === 404 && !fs.existsSync(path.join(DATA, 'Loop/New')), 'moving something that is gone gives 404 and creates no folders');
+    await api('DELETE', '/api/item?path=Loop');
     r = await api('POST', '/api/rename', { from: 'Archiv/Docker.md', to: 'Archiv/Docker.md' });
     ok(r.status === 409, 'rename onto existing target -> 409');
     r = await api('DELETE', '/api/item?path=Technik');
