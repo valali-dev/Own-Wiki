@@ -122,6 +122,49 @@ async function search(q) {
   return results;
 }
 
+// ---------- Tags and links ----------
+const WikiMeta = require('./public/wiki-meta.js'); // shared with the browser
+// All pages in the order of the tree, with their text
+async function allPages(withText = true) {
+  const out = [];
+  const walk = nodes => { for (const n of nodes) { if (n.type === 'page') out.push({ path: n.path, text: '' }); else walk(n.children); } };
+  walk(await buildTree(DATA_DIR));
+  if (withText) for (const pg of out) pg.text = await fsp.readFile(path.join(DATA_DIR, pg.path), 'utf8').catch(() => '');
+  return out;
+}
+// Tags and link targets of every page (nothing is stored, so it is always up to date)
+async function linkMap() {
+  const pages = await allPages();
+  const resolve = WikiMeta.makeResolver(pages.map(x => x.path));
+  return pages.map(({ path: from, text }) => {
+    const t = WikiMeta.tagLine(text);
+    const links = new Set();
+    for (const l of WikiMeta.findLinks(text)) { const hit = resolve(l.target, from); if (hit && hit.path !== from) links.add(hit.path); }
+    return { path: from, tags: t ? t.tags : [], links: [...links] };
+  });
+}
+// After a rename: rewrite [[links]] that would now point to nothing or to another page. before = allPages() from before the
+// rename. Every changed page keeps its old text as a version. Returns the number of changed pages.
+async function fixLinks(before, from, to) {
+  from = normRel(from); to = normRel(to);
+  const moved = x => (x === from ? to : x.startsWith(from + '/') ? to + x.slice(from.length) : x);
+  const oldResolve = WikiMeta.makeResolver(before.map(x => x.path));
+  const newResolve = WikiMeta.makeResolver((await allPages(false)).map(x => x.path));
+  let changed = 0;
+  for (const pg of before) {
+    const next = WikiMeta.updateLinks(pg.text, pg.path, oldResolve, newResolve, moved);
+    if (next === pg.text) continue;
+    const rel = moved(pg.path), abs = safePath(rel);
+    if ((await fsp.readFile(abs, 'utf8').catch(() => null)) !== pg.text) continue; // saved in the meantime
+    await history.keepVersion(rel, abs, next, false).catch(e => console.error('Could not keep the old version:', e.message));
+    const tmp = abs + '.tmp-' + process.pid;
+    await fsp.writeFile(tmp, next, 'utf8');
+    await fsp.rename(tmp, abs);
+    changed++;
+  }
+  return changed;
+}
+
 // ---------- Asset usage ----------
 // Which pages use which file in assets/? Finds every "/files/assets/<name>" in a page: Markdown images and links
 // (also <...> URLs), HTML src/href. Returns Map name -> [{ path, count }] for the given names.
@@ -388,6 +431,8 @@ async function handle(req, res) {
   if (p === '/api/session' && m === 'GET') return send(res, 200, { ok: true });
   if (p === '/api/tree' && m === 'GET') return send(res, 200, await buildTree(DATA_DIR));
   if (p === '/api/search' && m === 'GET') return send(res, 200, await search((url.searchParams.get('q') || '').trim() || '\u0000'));
+  // Tags and links of every page: [{ path, tags, links: [paths] }]
+  if (p === '/api/links' && m === 'GET') return send(res, 200, { pages: await linkMap() });
   // Assets view: list all uploaded images in data/assets/ (auth required, no second storage place)
   if (p === '/api/assets' && m === 'GET') {
     const dir = path.join(DATA_DIR, 'assets');
@@ -525,11 +570,13 @@ async function handle(req, res) {
     const a = safePath(from), b = safePath(to);
     if (a === DATA_DIR || b === DATA_DIR) throw httpErr(400, 'Invalid');
     if (fs.existsSync(b)) throw httpErr(409, 'Target already exists');
+    const before = await allPages().catch(() => []);
     await fsp.mkdir(path.dirname(b), { recursive: true });
     await fsp.rename(a, b);
     await history.renameHistory(from, to).catch(e => console.error('Could not move the versions:', e.message));
     await renamePins(from, to).catch(e => console.error('Could not update pins:', e.message));
-    return send(res, 200, { ok: true });
+    const linksIn = await fixLinks(before, from, to).catch(e => { console.error('Could not update links:', e.message); return 0; });
+    return send(res, 200, { ok: true, linksIn });
   }
   if (p === '/api/item' && m === 'DELETE') {
     const rel = url.searchParams.get('path') || '';

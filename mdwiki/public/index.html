@@ -39,6 +39,7 @@ try{var d=document.documentElement,id=localStorage.getItem('theme')||'dark',c=JS
   <symbol id="i-important" viewBox="0 0 24 24"><path fill="currentColor" d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-7 12h-2v-2h2v2zm0-4h-2V6h2v4z"/></symbol>
   <symbol id="i-warning" viewBox="0 0 24 24"><path fill="currentColor" d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></symbol>
   <symbol id="i-caution" viewBox="0 0 24 24"><path fill="currentColor" d="M15.73 3H8.27L3 8.27v7.46L8.27 21h7.46L21 15.73V8.27L15.73 3zM13 17h-2v-2h2v2zm0-4h-2V7h2v6z"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M2 2h10l10 10-10 10L2 12V2zm5 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path fill="currentColor" d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z"/></symbol>
 </svg>
 
@@ -68,6 +69,7 @@ try{var d=document.documentElement,id=localStorage.getItem('theme')||'dark',c=JS
       <button data-view="shelves"><svg><use href="#i-shelf"/></svg><span data-t="nav.shelves">Shelves</span></button>
       <button data-view="books"><svg><use href="#i-book"/></svg><span data-t="nav.books">Books</span></button>
       <button data-view="chapters"><svg><use href="#i-chapter"/></svg><span data-t="nav.chapters">Chapters</span></button>
+      <button data-view="tags"><svg><use href="#i-tag"/></svg><span data-t="nav.tags">Tags</span></button>
       <button data-view="assets"><svg><use href="#i-assets"/></svg><span data-t="nav.assets">Assets</span></button>
     </nav>
     <div id="acct">
@@ -144,6 +146,8 @@ try{var d=document.documentElement,id=localStorage.getItem('theme')||'dark',c=JS
         <button id="exportPdf" disabled><svg><use href="#i-print"/></svg><span data-t="act.exportPdf">Export PDF</span></button>
         <button id="delete" class="danger" disabled><svg><use href="#i-trash"/></svg><span data-t="act.delete">Delete</span></button>
       </div>
+      <!-- Tags of the open page and the pages that link to it, filled by renderMeta() -->
+      <div id="metaBox"></div>
     </aside>
   </div>
 </div>
@@ -151,6 +155,7 @@ try{var d=document.documentElement,id=localStorage.getItem('theme')||'dark',c=JS
 <div id="toasts" aria-live="polite"></div>
 <script src="vendor/marked.umd.js"></script>
 <script src="theme-style.js"></script>
+<script src="wiki-meta.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

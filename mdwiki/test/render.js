@@ -2,6 +2,7 @@
 const fs=require('fs');
 const marked=require(require('path').join(__dirname,'..','public','vendor','marked.umd.js'));
 globalThis.marked=marked;
+globalThis.WikiMeta=require('../public/wiki-meta.js');
 const src=fs.readFileSync(require('path').join(__dirname,'..','public','app.js'),'utf8').replace(/\r/g,'');
 const esc=(s)=>String(s).replace(/&/g,'\u0026amp;').replace(/</g,'\u0026lt;').replace(/>/g,'\u0026gt;').replace(/"/g,'\u0026quot;');
 const block=src.slice(src.indexOf('// ---- Markdown ----'),src.indexOf('// ---- end Markdown ----'));
@@ -36,6 +37,9 @@ t('html block','<div onclick="x()">hi</div>\n\ntext',['&lt;div'],['<div']);
 t('iframe','<iframe src="//evil"></iframe>',['&lt;iframe'],['<iframe']);
 t('code keeps html','```\n<script>x</script>\n```',['&lt;script&gt;'],['<script']);
 // --- features
+t('tags line is hidden','tags: homelab, docker\n# Title\ntext',['<h1','<p>text</p>'],['tags:','homelab']);
+t('tags line below the title is hidden','# Title\ntags: homelab\ntext',['<h1','<p>text</p>'],['tags:','homelab']);
+t('tags: in the text stays','a\n\ntags: b',['tags: b']);
 t('callout','> [!WARNING]\n> Be **careful**\n>\n> second',['class="callout callout-warning"','<span>Warning</span>','<p>Be <strong>careful</strong></p>','<p>second</p>'],['[!warning]','<blockquote']);
 t('callout with title and list','> [!tip] My *title*\n> - a\n> - b',['callout-tip','<span>My <em>title</em></span>','<li>a'],['[!tip]']);
 t('callout only marker','> [!NOTE]',['callout-note','<span>Note</span>'],['<p>']);

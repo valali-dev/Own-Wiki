@@ -310,6 +310,7 @@ body:has(.asset-back) #toasts { z-index: 110; } /* "link copied" must be visible
 @media (max-width: 760px) {
   #layout { grid-template-columns: 1fr; } #navSide, #navGrip { display: none; } #content { grid-area: 1 / 1; }
   #topnav span, #logo .logo-title, html.has-wordmark #logo .logo-word { display: none; } #logo .logo-mark { width: 32px; height: 32px; } #view { margin: 0; border-radius: 0; padding: 18px; }
+  #top { gap: 4px; padding: 0 8px; } #searchWrap { margin: 0; } #topnav { gap: 0; } #topnav button, #acctBtn, #pinsBtn { padding: 6px 7px; }
   #viewBar { margin: 8px 0 0; padding: 0 8px; } #recentBox { margin: 12px 0 0; padding: 18px; }
 }
 
@@ -385,6 +386,17 @@ button.danger-solid:hover:not(:disabled) { filter: brightness(1.1); background: 
 .theme-badge.adv { background: transparent; color: var(--fg); border: 1px solid var(--accent); }
 .theme-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 760px) { .theme-card { grid-template-columns: 1fr; } .theme-btns { justify-content: flex-start; } }
+
+/* ===== Tags and links between pages ===== */
+#metaBox .side-title { margin-top: 20px; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 6px; }
+.tag-all { margin: 14px 0 20px; }
+.tag { padding: 3px 9px; font-size: 13.5px; max-width: 100%; overflow-wrap: anywhere; }
+.tag.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.tag.on:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+.tag-n { opacity: .7; font-size: 12px; font-variant-numeric: tabular-nums; }
+.backlinks { font-size: 14px; }
+.backlinks .node { color: var(--fg); text-decoration: none; }
 
 /* ===== Versions of a page and trash ===== */
 .ver-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }

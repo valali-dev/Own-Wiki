@@ -21,6 +21,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - **Settings** (2026-12-21): account menu → "Settings…", stored per browser: visible spaces and tabs in the editor, scroll sync of editor and preview (section 18).
 - **Toasts** (2026-12-21): short confirmations at the bottom right for confirmed actions (saved, created, moved, deleted, pinned,
   copied, uploaded, exported, theme changes), see section 17.
+- **Tags, backlinks, link suggestions** (2026-12-22): `tags: a, b` in the first line, "Linked from" in the side panel, `[[links]]` follow a rename, see section 22.
 - **Syntax highlighting and callouts** (`> [!WARNING]`) (2026-12-22), see section 7.
 - **Trash and versions** (2026-12-22): deleted pages, folders and assets go to a trash for 30 days, older texts of every page can be compared and restored, see section 21.
 - **Advanced themes** (2026-12-22): a theme file may have a `style` block (patterns, borders, ornaments, fonts, icons, effects), see section 16 "Advanced themes".
@@ -44,7 +45,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - Optional: drag-and-drop move in the tree (moving already works through the rename/move dialog), footnotes, math (KaTeX),
   HTTPS via `tailscale serve` (then `COOKIE_SECURE=true`).
 - Agreed packages (2026-12-22), built and tested one after the other: A trash and versions (done, section 21); B syntax highlighting and callouts
-  (done, section 7); C backlinks, links updated on rename, `[[` suggestions, tags; D drag-and-drop in the tree; E Mermaid diagrams (local file, only
+  (done, section 7); C backlinks, links updated on rename, `[[` suggestions, tags (done, section 22); D drag-and-drop in the tree; E Mermaid diagrams (local file, only
   loaded on pages with a diagram); F graph view of the `[[links]]`.
 
 ### Test status (run on the theme system, Linux, 2026-12-21)
@@ -57,6 +58,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 | `node test/app-lint.js` | OK |
 | `node test/smoke.js` (server API, security, export, page export incl. names with spaces, sessions) | 72 passed, 0 failed |
 | `node test/pins.js` (pins API, validation, rename/delete keep pins in step) | 19 passed, 0 failed |
+| `node test/links.js` (tags, links, same rules as the browser, rename) | 28 passed, 0 failed |
 | `node test/history.js` (versions, trash, restore, backup content, diffLines) | 41 passed, 0 failed |
 | `node test/themes.js` (themes API, validation incl. advanced themes, bundled Empire, reserved folder) | 53 passed, 0 failed |
 | `node test/texts.js` (text keys, theme colours, bundled themes, advanced theme CSS and fonts, highlight.js languages, Dockerfile) | 22 passed, 0 failed |
@@ -108,8 +110,8 @@ GUIDE.md, README.md    only in the repo root, there is no copy in mdwiki/ (do no
 mdwiki/server.js       backend (Node standard library only)
 mdwiki/lib/zip.js      ZIP writer used by GET /api/export-page
 mdwiki/lib/history.js  versions of pages and trash (section 21)
-mdwiki/public/         index.html, app.js, theme-style.js, cm-editor.js, style.css, img/, fonts/, vendor/ (marked, highlight.js, cm6)
-mdwiki/test/           render.js, assets.js, zip.js, cm6-vendor.js, app-lint.js, smoke.js, pins.js, history.js, themes.js, texts.js
+mdwiki/public/         index.html, app.js, theme-style.js, wiki-meta.js, cm-editor.js, style.css, img/, fonts/, vendor/ (marked, highlight.js, cm6)
+mdwiki/test/           render.js, assets.js, zip.js, cm6-vendor.js, app-lint.js, smoke.js, pins.js, history.js, links.js, themes.js, texts.js
 mdwiki/themes/         themes bundled with the app (empire.json, elderwood.json), copied into data/themes/ on the first start
 mdwiki/tools/          fetch-cm6.mjs
 mdwiki/Dockerfile, docker-compose.yml, .env.example, .dockerignore
@@ -408,7 +410,8 @@ The console prints `mdwiki running on port ...`; open that address in the browse
 | GET | `/api/page?path=A/B.md` | Read page |
 | PUT | `/api/page` | `{path, content, auto?}` save/create; `auto: true` = autosave or ticked checkbox (keeps fewer versions) |
 | POST | `/api/folder` | `{path}` create folder |
-| POST | `/api/rename` | `{from, to}` rename/move |
+| POST | `/api/rename` | `{from, to}` rename/move, updates `[[links]]`; answers `{linksIn: number of changed pages}` |
+| GET | `/api/links` | `{pages: [{path, tags, links: [paths]}]}` of every page |
 | DELETE | `/api/item?path=` | Move page or folder to the trash |
 | GET | `/api/history?path=` | `{current: {time, size}, versions: [{time, size}]}`, newest first |
 | GET | `/api/history/version?path=&time=` | `{content}` of one version |
@@ -757,3 +760,34 @@ data/.trash/<id>/meta.json, item, history  one deleted page, folder or asset wit
 ### Tests
 - `node test/history.js`; Playwright (2026-12-22): empty state, checkbox and editor changes, diff, full text, restore, edit shortcut from the view, delete dialog,
   trash with page/folder/asset, restore, delete forever, empty, phone width, Elderwood theme. NOT yet tested on the home server.
+
+## 22. Tags and links between pages (added 2026-12-22)
+
+`public/wiki-meta.js` is used by both sides (`require` in `server.js`, `WikiMeta` in the browser): `tagLine()`, `hideTags()`, `maskCode()`, `findLinks()`,
+`makeResolver()`, `updateLinks()`. `makeResolver()` follows the same rules as `resolveWikiLink()` in `app.js`; `test/links.js` compares both, so **change them together**.
+
+### Tags
+- Written by hand as `tags: homelab, docker` in the first line of a page; the first line below the first heading works too. Anywhere else it is normal text.
+  Tags are lower case, a `#` in front is ignored, separated by commas.
+- User's decision: the line is **not shown** in the page view and the preview (also not in "Versions" → "Page" and in print), but it stays in the Markdown and in the
+  export. `md()` and `mdWithLines()` replace it with an empty line, so line numbers (scroll sync, checkboxes) stay right.
+- Shown as buttons in the right side panel below the actions (`renderMeta()`, `#metaBox`; below the actions so the buttons do not move).
+- Tags view `showTags()`: top navigation "Tags", a click on a tag, or `#tag` in the search field. `NAV_TAGS` in `navStack` for the back arrow.
+
+### Backlinks
+- "Linked from" in the right side panel: all pages with a `[[link]]` to the open page. Links in code do not count. Like the whole right panel not visible below 1050 px.
+- `GET /api/links` reads all pages on every call (nothing is stored). `loadLinks()` calls it in the background after every `refresh()` and save.
+
+### Links after a rename or move
+- `fixLinks()` in `server.js`: every link keeps leading to the same page as before. Only links that would break or lead to another page are rewritten, as title if
+  that is unambiguous, else as path with the old title as its text. Headings, labels and `\|` in tables stay; code is not touched.
+- Every changed page keeps its old text as a version. A problem there never stops the rename. Normal Markdown links (`[x](...)`) are not changed.
+- A page name with `]` or `|` cannot be written as a link; such links stay as they are.
+
+### Suggestions in the editor
+- `editorSuggestions()` in `app.js`, shown with `@codemirror/autocomplete` (`suggest` option of `createEditor()`): pages after `[[` (not in code) and known tags in
+  the tags line. Enter or Tab accepts, Esc closes. Not in the textarea fallback.
+
+### Tests
+- `node test/links.js`; `test/render.js` (hidden line); Playwright (2026-12-22): side panel, tags view, back arrow, `#tag` search, suggestions with keyboard, same title
+  twice, code, Tab still indents, rename with toast, checkbox on a page with tags, phone width. NOT yet tested on the home server.

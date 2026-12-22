@@ -76,6 +76,7 @@ const DEFAULT_TEXT = {
   "nav.shelves": "Shelves",
   "nav.books": "Books",
   "nav.chapters": "Chapters",
+  "nav.tags": "Tags",
   "nav.assets": "Assets",
   "nav.search": "Search",
   "acct.title": "Account",
@@ -98,6 +99,8 @@ const DEFAULT_TEXT = {
   "side.nav": "Shelves",
   "side.details": "Details",
   "side.actions": "Actions",
+  "side.tags": "Tags",
+  "side.backlinks": "Linked from",
   "side.resize": "Drag to resize, double-click to reset",
   "toc.title": "Contents",
   "details.type": "Type",
@@ -134,6 +137,8 @@ const DEFAULT_TEXT = {
   "empty.folder": "Empty. Use the actions on the right to add something.",
   "empty.page": "This page is empty. Click “Edit” to write.",
   "recent.title": "Last used",
+  "tags.none": "No tags yet. Write “tags: homelab, docker” in the first line of a page.",
+  "tags.pick": "Choose a tag to see its pages.",
   "search.title": "Search: {q}",
   "search.nothingFound": "Nothing found",
   "wikilink.missing": "Page not found",
@@ -295,6 +300,8 @@ const DEFAULT_TEXT = {
   "toast.pageCreated": "Page “{name}” created",
   "toast.folderCreated": "{kind} “{name}” created",
   "toast.moved": "Moved to {path}",
+  "toast.linksUpdated": "Links updated on 1 page",
+  "toast.linksUpdatedMany": "Links updated on {n} pages",
   "toast.deleted": "Deleted {path}",
   "toast.pinned": "Pinned “{name}”",
   "toast.unpinned": "Unpinned “{name}”",
@@ -420,6 +427,7 @@ async function initCmEditor(initialValue, onUpdate, onCommand) {
     value: initialValue,
     onUpdate,
     onCommand,
+    suggest: editorSuggestions,
     showSpaces: settings.showSpaces,
   });
   return true;
@@ -958,8 +966,10 @@ const mdParser =
         },
       })
     : null;
+// The line "tags: a, b" at the top of a page is never shown (wiki-meta.js; missing in some tests)
+const noTags = (src) => (typeof WikiMeta !== "undefined" ? WikiMeta.hideTags(src) : src);
 function md(src) {
-  src = String(src).replace(/\r/g, "");
+  src = noTags(String(src).replace(/\r/g, ""));
   // Reset heading slug counters for each md() call
   headingSlugCounts = new Map();
   // If the library failed to load, show the text as-is instead of breaking the page.
@@ -970,7 +980,7 @@ function md(src) {
 // data-line="N": the 0-based line in the Markdown where it starts. Used by the editor preview for scroll sync.
 // Each block is parsed on its own (with the shared reference links), the attribute is added to its first tag.
 function mdWithLines(src) {
-  src = String(src).replace(/\r/g, "");
+  src = noTags(String(src).replace(/\r/g, ""));
   headingSlugCounts = new Map();
   if (!mdParser) return `<pre>${esc(src)}</pre>`;
   const tokens = mdParser.lexer(src);
@@ -1266,6 +1276,7 @@ async function refresh() {
   tree = await api("GET", "/api/tree");
   index = new Map();
   buildIndex(tree, 1, "");
+  loadLinks(); // in the background
 }
 const chain = (p) => {
   const o = [];
@@ -1303,8 +1314,9 @@ async function go(path, anchor, opts = {}) {
   if (!(await leaveEditor())) return;
   $("search").value = "";
   const n = index.get(path);
-  if (!opts.noHistory && (path || "") !== sel && navStack[navStack.length - 1] !== sel) {
-    navStack.push(sel);
+  const here = currentRender === showTags ? NAV_TAGS : sel;
+  if (!opts.noHistory && (path || "") !== sel && navStack[navStack.length - 1] !== here) {
+    navStack.push(here);
     if (navStack.length > NAV_MAX) navStack.shift();
   }
   try {
@@ -1453,7 +1465,7 @@ async function showPage(n) {
 function renderPageView() {
   currentRender = renderPageView;
   setView(
-    pageContent.trim()
+    noTags(pageContent).trim()
       ? `<div class="md-body">${md(pageContent)}</div>`
       : `<p class="muted">${esc(t("empty.page"))}</p>`,
   );
@@ -1841,10 +1853,128 @@ async function goBack() {
   while (navStack.length) {
     const prev = navStack.pop();
     if (prev === NAV_ASSETS) return (await leaveEditor()) && showAssets();
+    if (prev === NAV_TAGS) return (await leaveEditor()) && showTags();
     if (prev !== sel && (prev === "" || index.has(prev))) return go(prev, undefined, { noHistory: true });
   }
   const n = index.get(sel);
   return go(n ? n.parent : "", undefined, { noHistory: true });
+}
+
+// ---- Tags and links between pages ----
+// linkInfo: tags and link targets of every page (GET /api/links), reloaded in the background after every change.
+let linkInfo = []; // [{ path, tags, links }]
+let linksRun = 0;
+async function loadLinks() {
+  const run = ++linksRun;
+  try {
+    const d = await apiRaw("GET", "/api/links");
+    if (run !== linksRun) return; // a newer request is on its way
+    linkInfo = d.pages || [];
+  } catch (e) {
+    return; // tags and links are only an extra: keep the old ones
+  }
+  renderMeta();
+  if (currentRender === showTags) showTags();
+}
+const tagChip = (tag, n, on) => `<button class="tag${on ? " on" : ""}" data-tag="${esc(tag)}">${esc(tag)}${n ? ` <span class="tag-n">${n}</span>` : ""}</button>`;
+// Right side panel, below the actions: tags of the open page and the pages that link to it
+function renderMeta() {
+  const n = index.get(sel);
+  let h = "";
+  if (n && n.type === "page") {
+    const line = WikiMeta.tagLine(pageContent);
+    if (line && line.tags.length) h += `<div class="side-title">${esc(t("side.tags"))}</div><div class="tag-row">${line.tags.map((x) => tagChip(x)).join("")}</div>`;
+    const from = linkInfo.filter((x) => x.links.includes(sel) && index.has(x.path));
+    if (from.length)
+      h +=
+        `<div class="side-title">${esc(t("side.backlinks"))}</div><div class="backlinks">` +
+        from
+          .map((x) => {
+            const p = index.get(x.path);
+            return `<a class="node t-page" href="#${esc(encodeURIComponent(x.path))}" data-p="${esc(x.path)}" title="${esc(x.path)}">${ico("page")}<span>${esc(p.name)}</span></a>`;
+          })
+          .join("") +
+        "</div>";
+  }
+  $("metaBox").innerHTML = h;
+}
+$("metaBox").addEventListener("click", async (e) => {
+  const tag = e.target.closest("[data-tag]");
+  const a = e.target.closest("a[data-p]");
+  if (a) {
+    e.preventDefault();
+    return go(a.dataset.p);
+  }
+  if (!tag || !(await leaveEditor())) return;
+  if (sel) navStack.push(sel);
+  tagPicked = tag.dataset.tag;
+  showTags();
+});
+// Tags view (top navigation, a click on a tag, or "#tag" in the search): all tags, below the pages with the picked one
+const NAV_TAGS = "\0tags"; // entry in navStack, like NAV_ASSETS
+let tagPicked = "";
+function showTags() {
+  const keep = currentRender === showTags; // only another tag: do not jump to the top
+  currentRender = showTags;
+  sel = "";
+  const count = new Map();
+  for (const x of linkInfo) for (const tag of x.tags) count.set(tag, (count.get(tag) || 0) + 1);
+  const tags = [...count.keys()].sort((a, b) => a.localeCompare(b));
+  const pages = linkInfo.filter((x) => x.tags.includes(tagPicked) && index.has(x.path)).map((x) => index.get(x.path));
+  const top = $("content").scrollTop;
+  setView(
+    `<h1 class="vh">${svgIcon("i-tag")}<span>${esc(t("nav.tags"))}</span></h1>` +
+      (tags.length
+        ? `<div class="tag-row tag-all">${tags.map((x) => tagChip(x, count.get(x), x === tagPicked)).join("")}</div>` +
+          (pages.length ? cards(pages) : `<p class="muted">${esc(t(tagPicked ? "search.nothingFound" : "tags.pick"))}</p>`)
+        : `<p class="muted">${esc(t("tags.none"))}</p>`),
+  );
+  if (keep) $("content").scrollTop = top;
+  chrome(t("nav.tags"));
+}
+$("view").addEventListener("click", (e) => {
+  const b = currentRender === showTags && e.target.closest("[data-tag]");
+  if (!b) return;
+  tagPicked = b.dataset.tag === tagPicked ? "" : b.dataset.tag;
+  showTags();
+});
+// ---- Suggestions in the editor: pages after "[[", tags in the tags line ----
+function editorSuggestions({ before, after, lineNumber, text }) {
+  const open = /\[\[([^[\]|#]*)$/.exec(before);
+  if (open) {
+    // Not inside of code
+    const all = text();
+    const at = all.split("\n").slice(0, lineNumber).join("\n").length + (lineNumber ? 1 : 0) + open.index;
+    if (WikiMeta.maskCode(all)[at] !== "[") return null;
+    const here = sel;
+    const options = [];
+    // Nothing typed yet: the last used pages first, then the others
+    const found = open[1].trim() ? quickSearchResults(open[1]) : [...new Set([...quickSearchResults(""), ...index.values()])].filter((n) => n.type === "page").slice(0, 21);
+    for (const n of found) {
+      if (n.type !== "page" || n.path === here) continue;
+      const plain = n.path.replace(/\.md$/i, "");
+      const hit = resolveWikiLink(n.name, n.name, here);
+      // The title is enough when it leads to this page, otherwise the path with the title as its text
+      const insert = hit.path === "#" + encodeURIComponent(n.path) ? n.name : `${plain}|${n.name}`;
+      if (/[\]\n]/.test(insert) || n.name.includes("|")) continue; // cannot be written as a link
+      options.push({ label: n.name, detail: n.parent.replace(/\//g, " › "), insert, closeWith: "]]" });
+    }
+    return { from: open.index + 2, options };
+  }
+  const typed = /^( {0,3}tags:(?:.*,)?\s*)([^,]*)$/i.exec(before);
+  if (!typed) return null;
+  const line = WikiMeta.tagLine(text());
+  if (!line || line.line !== lineNumber) return null;
+  const q = typed[2].replace(/^#/, "").toLowerCase();
+  const used = WikiMeta.cleanTags(before.slice(before.indexOf(":") + 1, typed[1].length) + "," + after.replace(/^[^,]*/, ""));
+  const count = new Map();
+  for (const x of linkInfo) for (const tag of x.tags) count.set(tag, (count.get(tag) || 0) + 1);
+  const options = [...count]
+    .filter(([tag]) => tag.includes(q) && tag !== q && !used.includes(tag))
+    .sort((a, b) => b[0].startsWith(q) - a[0].startsWith(q) || b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 12)
+    .map(([tag, n]) => ({ label: tag, detail: tf(n === 1 ? "count.page" : "count.pages", { n }), insert: tag }));
+  return { from: typed[1].length, options };
 }
 
 // ---- Assets view (all uploaded files, where they are used, upload without a page) ----
@@ -2714,6 +2844,7 @@ function chrome(listLabel) {
   renderNav();
   renderDetails();
   renderActions();
+  renderMeta();
   try {
     history.replaceState(
       null,
@@ -2808,7 +2939,7 @@ function renderDetails() {
   }
   let h = `${esc(t("details.type"))}: ${esc(levelName(n.kind))}<br>${esc(t("details.name"))}: ${esc(n.name)}<br>${esc(t("details.path"))}: ${esc(n.path)}`;
   if (n.type === "page") {
-    const w = (pageContent.trim().match(/\S+/g) || []).length;
+    const w = (noTags(pageContent).trim().match(/\S+/g) || []).length;
     h += `<br>${esc(t("details.words"))}: ${w}`;
   } else h += `<br>${esc(t("details.contains"))}: ${sub(n)}`;
   $("details").innerHTML = h;
@@ -2900,6 +3031,10 @@ for (const b of document.querySelectorAll("#topnav button"))
     if (await leaveEditor()) {
       $("search").value = "";
       if (b.dataset.view === "assets") showAssets();
+      else if (b.dataset.view === "tags") {
+        tagPicked = "";
+        showTags();
+      }
       else showList(b.dataset.view);
     }
   };
@@ -2951,8 +3086,9 @@ $("rename").onclick = async () => {
   if (!(await leaveEditor())) return;
   if (n.type === "page" && !/\.md$/i.test(to)) to += ".md";
   try {
-    await api("POST", "/api/rename", { from: n.path, to });
+    const done = await api("POST", "/api/rename", { from: n.path, to });
     toast(tf("toast.moved", { path: to }));
+    if (done.linksIn) toast(done.linksIn === 1 ? t("toast.linksUpdated") : tf("toast.linksUpdatedMany", { n: done.linksIn }));
     // Keep "Last used" and the back history in step (the server updates the pins itself)
     recentPages = [...new Set(recentPages.map((p) => remapPath(p, n.path, to)))];
     store.setJson("recentPages", recentPages);
@@ -3058,6 +3194,7 @@ async function save(opts = {}) {
     await api("PUT", "/api/page", { path: sel, content: editorValue(), auto: isAutosave });
     pageContent = editorValue();
     dirty = false;
+    loadLinks();
     const time = new Date().toLocaleTimeString();
     setStatus(tf("status.saved", { time }));
     if (!isAutosave) toast(tf("toast.saved", { name: sel.replace(/^.*\//, "").replace(/\.md$/i, "") }));
@@ -3336,6 +3473,10 @@ $("search").addEventListener("input", () => {
       return;
     }
     if (!q) return go(sel);
+    if (q[0] === "#") {
+      tagPicked = WikiMeta.cleanTags(q)[0] || "";
+      return showTags();
+    }
     const res = await api(
       "GET",
       "/api/search?q=" + encodeURIComponent(q),
