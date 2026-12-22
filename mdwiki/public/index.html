@@ -41,6 +41,10 @@ try{var d=document.documentElement,id=localStorage.getItem('theme')||'dark',c=JS
   <symbol id="i-caution" viewBox="0 0 24 24"><path fill="currentColor" d="M15.73 3H8.27L3 8.27v7.46L8.27 21h7.46L21 15.73V8.27L15.73 3zM13 17h-2v-2h2v2zm0-4h-2V7h2v6z"/></symbol>
   <symbol id="i-tag" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M2 2h10l10 10-10 10L2 12V2zm5 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></symbol>
   <symbol id="i-enlarge" viewBox="0 0 24 24"><path fill="currentColor" d="M14 3h7v7h-2V6.400l-5.300 5.300-1.400-1.400L17.600 5H14V3zM3 14h2v3.600l5.300-5.300 1.400 1.400L6.400 19H10v2H3v-7z"/></symbol>
+  <symbol id="i-graph" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M6 7l12 2M6 7l4 11M18 9l-8 9"/><path fill="currentColor" d="M5.500 3a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7zM18.500 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM10 15.500a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path fill="currentColor" d="M3 3h6v2H5v4H3V3zm12 0h6v6h-2V5h-4V3zM3 15h2v4h4v2H3v-6zm16 0h2v6h-6v-2h4v-4z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path fill="currentColor" d="M5 11h14v2H5z"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path fill="currentColor" d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z"/></symbol>
 </svg>
 
@@ -71,6 +75,7 @@ try{var d=document.documentElement,id=localStorage.getItem('theme')||'dark',c=JS
       <button data-view="books"><svg><use href="#i-book"/></svg><span data-t="nav.books">Books</span></button>
       <button data-view="chapters"><svg><use href="#i-chapter"/></svg><span data-t="nav.chapters">Chapters</span></button>
       <button data-view="tags"><svg><use href="#i-tag"/></svg><span data-t="nav.tags">Tags</span></button>
+      <button data-view="graph"><svg><use href="#i-graph"/></svg><span data-t="nav.graph">Graph</span></button>
       <button data-view="assets"><svg><use href="#i-assets"/></svg><span data-t="nav.assets">Assets</span></button>
     </nav>
     <div id="acct">
@@ -157,6 +162,7 @@ try{var d=document.documentElement,id=localStorage.getItem('theme')||'dark',c=JS
 <script src="vendor/marked.umd.js"></script>
 <script src="theme-style.js"></script>
 <script src="wiki-meta.js"></script>
+<script src="graph.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

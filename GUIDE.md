@@ -21,6 +21,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
 - **Settings** (2026-12-21): account menu → "Settings…", stored per browser: visible spaces and tabs in the editor, scroll sync of editor and preview (section 18).
 - **Toasts** (2026-12-21): short confirmations at the bottom right for confirmed actions (saved, created, moved, deleted, pinned,
   copied, uploaded, exported, theme changes), see section 17.
+- **Graph view**: all pages as a star map of their links (2026-12-22), see section 25.
 - **Diagrams** with Mermaid (```` ```mermaid ````) (2026-12-22), see section 24.
 - **Move by drag and drop** with undo (2026-12-22): tree, cards and breadcrumbs, see section 23.
 - **Tags, backlinks, link suggestions** (2026-12-22): `tags: a, b` in the first line, "Linked from" in the side panel, `[[links]]` follow a rename, see section 22.
@@ -48,7 +49,7 @@ The core wiki is finished and runs on the home server. Section 1 is the up-to-da
   HTTPS via `tailscale serve` (then `COOKIE_SECURE=true`).
 - Agreed packages (2026-12-22), built and tested one after the other: A trash and versions (done, section 21); B syntax highlighting and callouts
   (done, section 7); C backlinks, links updated on rename, `[[` suggestions, tags (done, section 22); D drag-and-drop in the tree (done, section 23); E Mermaid diagrams (done,
-  section 24); F graph view of the `[[links]]`.
+  section 24); F graph view of the `[[links]]` (done, section 25). All packages are finished.
 
 ### Test status (run on the theme system, Linux, 2026-12-21)
 | Test | Result |
@@ -112,7 +113,7 @@ GUIDE.md, README.md    only in the repo root, there is no copy in mdwiki/ (do no
 mdwiki/server.js       backend (Node standard library only)
 mdwiki/lib/zip.js      ZIP writer used by GET /api/export-page
 mdwiki/lib/history.js  versions of pages and trash (section 21)
-mdwiki/public/         index.html, app.js, theme-style.js, wiki-meta.js, cm-editor.js, style.css, img/, fonts/, vendor/ (marked, highlight.js, mermaid, cm6)
+mdwiki/public/         index.html, app.js, theme-style.js, wiki-meta.js, graph.js, cm-editor.js, style.css, img/, fonts/, vendor/ (marked, highlight.js, mermaid, cm6)
 mdwiki/test/           render.js, assets.js, zip.js, cm6-vendor.js, app-lint.js, smoke.js, pins.js, history.js, links.js, themes.js, texts.js
 mdwiki/themes/         themes bundled with the app (empire.json, elderwood.json), copied into data/themes/ on the first start
 mdwiki/tools/          fetch-cm6.mjs
@@ -828,3 +829,19 @@ data/.trash/<id>/meta.json, item, history  one deleted page, folder or asset wit
   An input with `/` is still taken as a whole path from the top level.
 - Tested with Playwright (2026-12-22): seven kinds in four themes, real size, print, mistakes, scripts in labels, preview while typing, enlarge, rename. NOT yet
   tested on the home server and not in Firefox.
+
+## 25. Graph view (added 2026-12-22)
+
+- Top navigation "Graph" (`showGraph()` in `app.js`): every page is a point, every `[[link]]` a line (both directions = one line, links in code do not count). The more
+  links, the larger the point. Data: `linkInfo` from `GET /api/links` (section 22), nothing is stored.
+- One colour per shelf (`shelfColors()`: colours of the theme first, then evenly spread ones); pages at the top level are grey. The page that was open before has a ring.
+- Panel on the left: shelves and tags as filters (both together possible); the other pages are faded, not hidden.
+- Mouse over a point: its links and neighbours. Click: open the page, the back arrow returns to the same place and zoom (`NAV_GRAPH`, `graphMemory`, until the page
+  is reloaded). Points can be dragged, the map moved and zoomed (wheel, buttons, two fingers).
+- `public/graph.js` (`WikiGraph.create()`): own force layout on a canvas, no library, no random numbers, so the map looks the same every time. Points push each other away,
+  links pull together, pages of a shelf stay near each other. It stops calculating when everything is calm. With "reduce motion" the finished map appears at once.
+  1200 pages take about 1.2 s; names that would cover each other are left out until you zoom in.
+- The canvas is transparent, so the background and the effect of an advanced theme stay visible.
+- Not in the navigation below 760 px (no room in the top bar).
+- Tested with Playwright (2026-12-22): counts, position in the window, hover, drag, pan, zoom, open and back, filters, five themes, resize, 1200 pages. Two-finger zoom
+  is NOT tested. NOT yet tested on the home server and not in Firefox.

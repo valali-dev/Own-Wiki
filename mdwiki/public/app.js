@@ -77,6 +77,7 @@ const DEFAULT_TEXT = {
   "nav.books": "Books",
   "nav.chapters": "Chapters",
   "nav.tags": "Tags",
+  "nav.graph": "Graph",
   "nav.assets": "Assets",
   "nav.search": "Search",
   "acct.title": "Account",
@@ -308,6 +309,15 @@ const DEFAULT_TEXT = {
   "toast.pageCreated": "Page “{name}” created",
   "toast.folderCreated": "{kind} “{name}” created",
   "toast.moved": "Moved to {path}",
+  "graph.links": "{n} links",
+  "graph.link": "{n} link",
+  "graph.shelves": "Shelves",
+  "graph.tags": "Tags",
+  "graph.none": "No pages yet.",
+  "graph.noLinks": "Write [[page name]] in a page to link it with another one.",
+  "graph.zoomIn": "Zoom in",
+  "graph.zoomOut": "Zoom out",
+  "graph.fit": "Show everything",
   "toast.undo": "Undo",
   "toast.linksUpdated": "Links updated on 1 page",
   "toast.linksUpdatedMany": "Links updated on {n} pages",
@@ -1336,7 +1346,7 @@ async function go(path, anchor, opts = {}) {
   if (!(await leaveEditor())) return;
   $("search").value = "";
   const n = index.get(path);
-  const here = currentRender === showTags ? NAV_TAGS : sel;
+  const here = currentRender === showTags ? NAV_TAGS : currentRender === showGraph ? NAV_GRAPH : sel;
   if (!opts.noHistory && (path || "") !== sel && navStack[navStack.length - 1] !== here) {
     navStack.push(here);
     if (navStack.length > NAV_MAX) navStack.shift();
@@ -1375,7 +1385,7 @@ const setView = (html) => {
   $("viewBar").hidden = true;
   $("recentBox").hidden = true;
   $("tocBox").hidden = true; // only pages have a table of contents
-  $("layout").classList.remove("wide"); // only the Themes view uses the full width
+  $("layout").classList.remove("wide", "graph"); // only the Themes view uses the full width
   $("content").scrollTop = 0;
 };
 const sub = (n, withPath) => {
@@ -2061,6 +2071,7 @@ async function goBack() {
     const prev = navStack.pop();
     if (prev === NAV_ASSETS) return (await leaveEditor()) && showAssets();
     if (prev === NAV_TAGS) return (await leaveEditor()) && showTags();
+    if (prev === NAV_GRAPH) return (await leaveEditor()) && showGraph();
     if (prev !== sel && (prev === "" || index.has(prev))) return go(prev, undefined, { noHistory: true });
   }
   const n = index.get(sel);
@@ -2082,6 +2093,7 @@ async function loadLinks() {
   }
   renderMeta();
   if (currentRender === showTags) showTags();
+  if (currentRender === showGraph) showGraph();
 }
 const tagChip = (tag, n, on) => `<button class="tag${on ? " on" : ""}" data-tag="${esc(tag)}">${esc(tag)}${n ? ` <span class="tag-n">${n}</span>` : ""}</button>`;
 // Right side panel, below the actions: tags of the open page and the pages that link to it
@@ -2144,6 +2156,89 @@ $("view").addEventListener("click", (e) => {
   if (!b) return;
   tagPicked = b.dataset.tag === tagPicked ? "" : b.dataset.tag;
   showTags();
+});
+// ---- Graph view (top navigation "Graph"): pages as points, links as lines, one colour per shelf; drawn by graph.js ----
+const NAV_GRAPH = "\0graph"; // entry in navStack, like NAV_ASSETS
+let graph = null,
+  graphFrom = "", // page that was open before: gets a ring
+  graphShelf = null, // picked shelf / tag (null = all)
+  graphTag = null;
+const graphMemory = {}; // positions and zoom, until the page is reloaded
+// One colour per shelf: colours of the theme first, then evenly spread ones
+function shelfColors(shelves) {
+  const css = getComputedStyle(document.documentElement);
+  const own = ["--c-book", "--c-page", "--c-chapter", "--c-shelf", "--n-warning", "--n-caution"].map((v) => css.getPropertyValue(v).trim());
+  const dark = document.documentElement.dataset.theme !== "light";
+  const out = { "": css.getPropertyValue("--muted").trim() };
+  shelves.forEach((s, i) => (out[s] = own[i] || `hsl(${Math.round(20 + (i - own.length) * 137.5) % 360} 55% ${dark ? 68 : 40}%)`));
+  return out;
+}
+function showGraph() {
+  if (graph) graph.destroy();
+  graph = null;
+  currentRender = showGraph;
+  sel = "";
+  const pages = linkInfo.filter((x) => index.has(x.path));
+  const shelfOf = (path) => (path.includes("/") ? path.split("/")[0] : "");
+  const shelves = tree.filter((n) => n.type === "folder" && pages.some((x) => shelfOf(x.path) === n.path)).map((n) => n.path);
+  const colors = shelfColors(shelves);
+  const count = new Map();
+  for (const x of pages) for (const tag of x.tags) count.set(tag, (count.get(tag) || 0) + 1);
+  const tags = [...count.keys()].sort((a, b) => a.localeCompare(b));
+  if (!shelves.includes(graphShelf)) graphShelf = null;
+  if (!count.has(graphTag)) graphTag = null;
+  if (!pages.length) {
+    setView(`<h1 class="vh">${svgIcon("i-graph")}<span>${esc(t("nav.graph"))}</span></h1><p class="muted">${esc(t("graph.none"))}</p>`);
+    return chrome(t("nav.graph"));
+  }
+  const tool = (id, icon, key) => `<button data-graph="${id}" title="${esc(t(key))}" aria-label="${esc(t(key))}">${svgIcon(icon)}</button>`;
+  setView(
+    `<canvas id="graphCanvas"></canvas>` +
+      `<div class="graph-panel"><h1 class="vh">${svgIcon("i-graph")}<span>${esc(t("nav.graph"))}</span></h1><p class="muted" id="graphInfo"></p>` +
+      (shelves.length
+        ? `<div class="side-title">${esc(t("graph.shelves"))}</div><div class="graph-shelves">` +
+          shelves.map((s) => `<button data-graph-shelf="${esc(s)}"><i style="background:${esc(colors[s])}"></i><span>${esc(s)}</span></button>`).join("") +
+          `</div>`
+        : "") +
+      (tags.length ? `<div class="side-title">${esc(t("graph.tags"))}</div><div class="tag-row">${tags.map((x) => `<button class="tag" data-graph-tag="${esc(x)}">${esc(x)} <span class="tag-n">${count.get(x)}</span></button>`).join("")}</div>` : "") +
+      `</div><div class="graph-tools">${tool("in", "i-plus", "graph.zoomIn")}${tool("out", "i-minus", "graph.zoomOut")}${tool("fit", "i-fit", "graph.fit")}</div>`,
+  );
+  $("layout").classList.add("wide", "graph");
+  chrome(t("nav.graph"));
+  const css = getComputedStyle(document.documentElement);
+  const color = (v) => css.getPropertyValue(v).trim();
+  graph = WikiGraph.create($("graphCanvas"), {
+    nodes: pages.map((x) => ({ id: x.path, name: index.get(x.path).name, info: index.get(x.path).parent.replace(/\//g, " › "), group: shelfOf(x.path), tags: x.tags })),
+    links: pages.flatMap((x) => x.links.map((to) => [x.path, to])),
+    memory: graphMemory,
+    colors,
+    look: { fg: color("--fg"), bg: color("--bg"), muted: color("--muted"), accent: color("--accent"), font: getComputedStyle(document.body).fontFamily },
+    inset: 250,
+    marked: graphFrom,
+    label: t("nav.graph"),
+    onOpen: (path) => {
+      graphFrom = path; // marked when you come back
+      go(path);
+    },
+  });
+  const n = graph.links;
+  $("graphInfo").textContent = tf(pages.length === 1 ? "count.page" : "count.pages", { n: pages.length }) + " · " + tf(n === 1 ? "graph.link" : "graph.links", { n }) + (n ? "" : ". " + t("graph.noLinks"));
+  applyGraphFilter();
+}
+function applyGraphFilter() {
+  for (const b of $("view").querySelectorAll("[data-graph-shelf]")) b.classList.toggle("on", b.dataset.graphShelf === graphShelf);
+  for (const b of $("view").querySelectorAll("[data-graph-tag]")) b.classList.toggle("on", b.dataset.graphTag === graphTag);
+  graph.filter((n) => (graphShelf === null || n.group === graphShelf) && (graphTag === null || n.tags.includes(graphTag)));
+}
+$("view").addEventListener("click", (e) => {
+  if (currentRender !== showGraph || !graph) return;
+  const shelf = e.target.closest("[data-graph-shelf]"),
+    tag = e.target.closest("[data-graph-tag]"),
+    tool = e.target.closest("[data-graph]");
+  if (tool) return tool.dataset.graph === "fit" ? graph.fit() : graph.zoom(tool.dataset.graph === "in" ? 1.35 : 1 / 1.35);
+  if (shelf) graphShelf = graphShelf === shelf.dataset.graphShelf ? null : shelf.dataset.graphShelf;
+  if (tag) graphTag = graphTag === tag.dataset.graphTag ? null : tag.dataset.graphTag;
+  if (shelf || tag) applyGraphFilter();
 });
 // ---- Suggestions in the editor: pages after "[[", tags in the tags line ----
 function editorSuggestions({ before, after, lineNumber, text }) {
@@ -3345,7 +3440,10 @@ for (const b of document.querySelectorAll("#topnav button"))
     if (await leaveEditor()) {
       $("search").value = "";
       if (b.dataset.view === "assets") showAssets();
-      else if (b.dataset.view === "tags") {
+      else if (b.dataset.view === "graph") {
+        graphFrom = sel;
+        showGraph();
+      } else if (b.dataset.view === "tags") {
         tagPicked = "";
         showTags();
       }
@@ -3465,7 +3563,7 @@ async function openEditor() {
   if (!n || n.type !== "page") return;
   await taskQueue; // ticked checkboxes must be saved first, the editor starts with that text
   if (editing || sel !== n.path) return;
-  $("layout").classList.remove("wide"); // the edit shortcut also works in the Versions view
+  $("layout").classList.remove("wide", "graph"); // the edit shortcut also works in the Versions view
   previewFolds = {};
   editing = true;
   dirty = false;
